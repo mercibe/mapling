@@ -4,7 +4,7 @@
 package io.github.mercibe.mapling
 
 /** The oldest Chromium the core runs on (docs/ARCHITECTURE.md, "Browser support"). */
-const val MIN_CHROMIUM = 85
+const val MIN_CHROMIUM = 93
 
 /**
  * Whether a WebView runs the core, from its package's version name ("154.0.7559.59").

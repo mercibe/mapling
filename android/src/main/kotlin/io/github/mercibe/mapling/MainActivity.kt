@@ -2104,6 +2104,7 @@ class MainActivity : AppCompatActivity() {
         val LICENSES = listOf(
             R.string.license_mapling to listOf("licenses/LICENSE", "licenses/LICENSE-EXCEPTION.md"),
             R.string.license_jsmind to listOf("core/vendor/jsmind-0.9.1/LICENSE"),
+            R.string.license_marked to listOf("core/vendor/marked-18.3.0/LICENSE"),
             R.string.license_material_symbols to listOf("licenses/LICENSE-material-symbols.txt"),
         )
 

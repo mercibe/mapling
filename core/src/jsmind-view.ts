@@ -8,7 +8,7 @@
 
 import type { Bridge, Command, Shortcut, View } from './bridge.ts';
 import { webLink, type Direction, type MindMap, type Note, type Side, type ViewNode } from './map.ts';
-import { copySafeHtml, formatMarkdown, type NoteFormat } from './note.ts';
+import { copySafeHtml, formatMarkdown, markdownHtml, type NoteFormat } from './note.ts';
 import { DoubleTap, installTouchGestures, type TouchMap } from './touch.ts';
 
 // ---------- the parts of jsMind 0.9.1 used here (checked in its source) ----------
@@ -276,7 +276,8 @@ export class JsMindView implements View {
 
   /**
    * Shows a note over the whole map, or closes it (null). HTML is shown as safe HTML
-   * (copySafeHtml), plain text (Markdown…) as it is written; a note being `editing` in a text
+   * (copySafeHtml), Markdown rendered as Freeplane does (markdownHtml), then as safe HTML too,
+   * other plain text (LaTeX…) as it is written; a note being `editing` in a text
    * area, focused so that the keyboard comes at once: the user just asked to edit it. While it
    * is shown, the keys act on it, not on the map.
    */
@@ -301,7 +302,10 @@ export class JsMindView implements View {
     }
     const content = document.createElement('div');
     if ('html' in note) copySafeHtml(note.html, content);
-    else {
+    else if (note.markdown) {
+      content.className = 'mapling-note-markdown';
+      copySafeHtml(new DOMParser().parseFromString(markdownHtml(note.text), 'text/html').body, content);
+    } else {
       content.className = 'mapling-note-text';
       content.textContent = note.text;
     }
@@ -863,7 +867,7 @@ export class JsMindView implements View {
       const text = document.createElement('span');
       text.className = 'mapling-text';
       text.textContent = shownText(node.topic);
-      element.textContent = ''; // not replaceChildren: Chromium 86, one past the minimum
+      element.textContent = '';
       element.append(this.icons(node), text);
     } else {
       element.textContent = shownText(node.topic);

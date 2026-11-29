@@ -338,7 +338,7 @@ The user touched the icon of a node's web link. The shell opens the address apar
 { "v": 1, "type": "noteChanged", "note": null }
 ```
 
-A note is now shown over the whole map, or closed (`null`). The user touched the note icon of a node, or the shell sent `openNote`; the core shows the note itself, read. Read, HTML is shown without what could run code, reach the network or leave the note's area (scripts, event attributes, images, links other than `http` and `https`, styles other than text, colors, sizes and boxes), plain text (Markdown…) as written.
+A note is now shown over the whole map, or closed (`null`). The user touched the note icon of a node, or the shell sent `openNote`; the core shows the note itself, read. Read, HTML is shown without what could run code, reach the network or leave the note's area (scripts, event attributes, images, links other than `http` and `https`, styles other than text, colors, sizes and boxes); Markdown is rendered as Freeplane renders it, then shown the same way; other plain text (LaTeX…) as written.
 
 | Field | Meaning |
 |---|---|

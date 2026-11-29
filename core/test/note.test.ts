@@ -8,7 +8,7 @@
 import { fixture } from './setup.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Bridge, copySafeHtml, formatMarkdown, MindMap, type Note, type ViewNode } from '../src/index.ts';
+import { Bridge, copySafeHtml, formatMarkdown, markdownHtml, MindMap, type Note, type ViewNode } from '../src/index.ts';
 
 const notes = fixture('fixture10-notes.mm');
 const HTML = 'ID_174053484'; // node1: HTML, no CONTENT-TYPE
@@ -58,12 +58,42 @@ function safe(body: string): string {
   return new XMLSerializer().serializeToString(target);
 }
 
+/**
+ * A Markdown note as the view shows it: rendered, read as HTML (<br>, <hr>… have no end tag),
+ * then copied safely. xmldom adds no <body> of its own, as a browser does: it is written here.
+ */
+function rendered(markdown: string): string {
+  const html = `<body>${markdownHtml(markdown)}</body>`;
+  const source = new DOMParser().parseFromString(html, 'text/html').getElementsByTagName('body')[0];
+  const target = new DOMParser().parseFromString('<div/>', 'text/xml').documentElement;
+  copySafeHtml(source, target);
+  return new XMLSerializer().serializeToString(target);
+}
+
 test('a note keeps its formatting, lists, tables and web links', () => {
   assert.equal(
     safe('<p style="text-align: center"><span style="font-weight: bold;">b</span> <a href="https://example.org">x</a></p>' +
       '<ol><li>one</li></ol><table border="0"><tr><td valign="top">c</td></tr></table>'),
     '<div><p style="text-align: center"><span style="font-weight: bold">b</span> <a href="https://example.org">x</a></p>' +
       '<ol><li>one</li></ol><table border="0"><tr><td valign="top">c</td></tr></table></div>');
+});
+
+test('a Markdown note is rendered as Freeplane does: a single line break stays in its paragraph', () => {
+  const note = new MindMap(notes).note(MARKDOWN) as { text: string };
+  assert.equal(markdownHtml(note.text),
+    '<h1>Main title</h1>\n<h2>Subtitle</h2>\n<p><strong>bold</strong> text in Mardown</p>\n<p>a &lt; b &amp; c &gt; &quot;d&quot;</p>\n');
+  assert.equal(markdownHtml('one\ntwo\n\n- a\n1. b'), '<p>one\ntwo</p>\n<ul>\n<li>a</li>\n</ul>\n<ol>\n<li>b</li>\n</ol>\n');
+  assert.equal(markdownHtml('~~gone~~ *it*'), '<p><del>gone</del> <em>it</em></p>\n');
+});
+
+test('a Markdown note keeps its formatting, and its raw HTML is made safe like any note', () => {
+  assert.equal(rendered('~~gone~~ [web](https://example.org) [code](javascript:alert(1))'),
+    '<div><p><del>gone</del> <a href="https://example.org">web</a> <a>code</a></p>\n</div>');
+  assert.equal(rendered('a <script>alert(1)</script> <b onclick="x()">b</b>'), '<div><p>a  <b>b</b></p>\n</div>');
+  assert.equal(rendered('a  \nb\n\n---\n\n- [x] done ![image](x.png)'),
+    '<div><p>a<br/>b</p>\n<hr/>\n<ul>\n<li> done </li>\n</ul>\n</div>', 'no checkbox, no image');
+  assert.equal(rendered('| a |\n|---|\n| 1 |'),
+    '<div><table>\n<thead>\n<tr>\n<th>a</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>1</td>\n</tr>\n</tbody></table>\n</div>');
 });
 
 test('a note shows nothing that could run code or reach the network', () => {

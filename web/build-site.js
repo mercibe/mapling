@@ -7,7 +7,7 @@
 //
 // Layout: the repository's, flattened by one level: the shell at the root, the core
 // under core/ (as the Android shell serves it), the licenses and the privacy policy
-// beside the shell. jsMind keeps its own license in core/vendor/, the icons theirs in
+// beside the shell. jsMind and marked keep their own licenses in core/vendor/, the icons theirs in
 // android/ (shared with the Android shell). The .htaccess gives Apache the right
 // media types.
 

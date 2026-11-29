@@ -4,6 +4,7 @@
 // The HTML of a note, copied into the page to be shown: only what can neither run code
 // nor reach the network. The note in the file is never changed.
 
+import { marked } from '../vendor/marked-18.3.0/marked.esm.js';
 import { webLink } from './map.ts';
 
 const ELEMENT_NODE = 1;
@@ -13,7 +14,7 @@ const TEXT_NODE = 3;
 // gives its content only (an image, which Mapling cannot reach, gives nothing); these
 // give nothing at all.
 const KEPT = new Set([
-  'a', 'b', 'big', 'blockquote', 'br', 'caption', 'center', 'code', 'dd', 'div', 'dl', 'dt', 'em',
+  'a', 'b', 'big', 'blockquote', 'br', 'caption', 'center', 'code', 'dd', 'del', 'div', 'dl', 'dt', 'em',
   'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'li', 'ol', 'p', 'pre', 's', 'small', 'span',
   'strike', 'strong', 'sub', 'sup', 'table', 'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'tt', 'u', 'ul',
 ]);
@@ -45,6 +46,15 @@ function safeStyle(style: string): string {
     if (colon > 0 && STYLE_PROPERTIES.has(property) && STYLE_VALUE.test(value)) kept.push(`${property}: ${value}`);
   }
   return kept.join('; ');
+}
+
+/**
+ * The HTML of a Markdown note, as Freeplane renders it: markedj with its defaults, which
+ * marked's are too (GitHub's flavor with tables; a single line break stays in its paragraph).
+ * Raw HTML in the text is kept: it is shown only through copySafeHtml.
+ */
+export function markdownHtml(text: string): string {
+  return marked.parse(text, { async: false });
 }
 
 /**

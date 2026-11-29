@@ -13,7 +13,7 @@ The Android shell: an activity around a WebView that runs the core (`core/`), pl
 
 ## Requirements
 
-- Android 8.0 (API 26) or later, with a WebView based on Chromium 85 or later (any device updated through the Play Store). With an older WebView, the app says which component to update and closes.
+- Android 8.0 (API 26) or later, with a WebView based on Chromium 93 or later (any device updated through the Play Store). With an older WebView, the app says which component to update and closes.
 - To build: JDK 17 or later, Node 24 or later (for the core), and the Android SDK with the platform and build tools of API 37. Gradle itself comes with the wrapper (`gradlew`).
 
 Tell Gradle where the SDK is, either with the `ANDROID_HOME` environment variable or with a `local.properties` file in this directory (`sdk.dir=/path/to/Android/Sdk`, git-ignored).
