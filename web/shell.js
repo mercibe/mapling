@@ -30,7 +30,7 @@ const state = {
 let requestCount = 0;
 
 /** The buttons of the format bar, named as the core's formats (formatNote). */
-const FORMATS = ['bold', 'italic', 'heading', 'bulletList', 'numberedList'];
+const FORMATS = ['bold', 'italic', 'heading', 'bulletList', 'numberedList', 'taskList'];
 /** The commands on the map's nodes, unavailable while a note covers the map. */
 const NODE_ACTIONS = ['deleteNode', 'editLink', 'openNote', 'addChild', 'addSibling', 'moveNode', 'followLink', 'center', 'zoomIn', 'zoomOut'];
 

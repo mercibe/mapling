@@ -2079,6 +2079,7 @@ class MainActivity : AppCompatActivity() {
             R.id.format_heading to "heading",
             R.id.format_bullet_list to "bulletList",
             R.id.format_numbered_list to "numberedList",
+            R.id.format_task_list to "taskList",
         )
 
         const val PREFERENCES = PreferencesActivity.STORE

@@ -8,7 +8,7 @@
 import { fixture } from './setup.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Bridge, copySafeHtml, formatMarkdown, markdownHtml, MindMap, type Note, type ViewNode } from '../src/index.ts';
+import { Bridge, continueList, copySafeHtml, formatMarkdown, markdownHtml, MindMap, type Note, type ViewNode } from '../src/index.ts';
 
 const notes = fixture('fixture10-notes.mm');
 const HTML = 'ID_174053484'; // node1: HTML, no CONTENT-TYPE
@@ -171,6 +171,28 @@ test('the Markdown bar surrounds the selection, or marks the lines it touches', 
   // The end of a selection is excluded: a selection ending with a line break leaves the next line.
   assert.deepEqual(apply('one\ntwo\nthree', 0, 4, 'bulletList'), ['- one\ntwo\nthree', 'one\n']);
   assert.deepEqual(apply('one\ntwo', 4, 4, 'heading'), ['one\n# two', ''], 'a caret alone at a line start');
+  assert.deepEqual(apply('buy\nmilk', 0, 5, 'taskList'), ['- [ ] buy\n- [ ] milk', 'buy\n- [ ] m']);
+});
+
+test('Enter in a Markdown list starts the next item; on an empty item, it ends the list', () => {
+  const enter = (text: string, caret = text.length) => {
+    const c = continueList(text, caret, caret);
+    if (!c) return null;
+    const result = text.slice(0, c.from) + c.insert + text.slice(c.to);
+    return [result, c.start];
+  };
+  assert.deepEqual(enter('- milk'), ['- milk\n- ', 9]);
+  assert.deepEqual(enter('a\n  * eggs'), ['a\n  * eggs\n  * ', 15], 'its indent and its mark');
+  assert.deepEqual(enter('9. nine'), ['9. nine\n10. ', 12]);
+  assert.deepEqual(enter('1)  one'), ['1)  one\n2)  ', 12], 'its delimiter and its spaces');
+  assert.deepEqual(enter('- [x] done'), ['- [x] done\n- [ ] ', 17], 'a new task, unchecked');
+  assert.deepEqual(enter('- milkshake', 6), ['- milk\n- shake', 9], 'the rest of the line goes to the new item');
+  assert.deepEqual(enter('- one\n- '), ['- one\n', 6], 'an empty item ends the list');
+  assert.deepEqual(enter('- one\n- [ ] '), ['- one\n', 6], 'an empty task too');
+  assert.equal(enter('plain'), null);
+  assert.equal(enter('-not a list'), null);
+  assert.equal(enter('- milk', 1), null, 'the caret within the mark');
+  assert.equal(continueList('- milk', 2, 4), null, 'a selection');
 });
 
 function setup(readOnly = false) {

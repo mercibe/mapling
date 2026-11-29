@@ -71,6 +71,7 @@
   "action.heading": "Heading",
   "action.bulletList": "Bulleted list",
   "action.numberedList": "Numbered list",
+  "action.taskList": "Task list",
   "action.previousNote": "Previous node",
   "action.nextNote": "Next node",
   "action.editNote": "Edit the note",

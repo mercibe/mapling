@@ -102,7 +102,7 @@ export function copySafeHtml(source: Element, target: Element): void {
 }
 
 /** The formats of the Markdown bar (docs/BRIDGE.md, formatNote). */
-export type NoteFormat = 'bold' | 'italic' | 'heading' | 'bulletList' | 'numberedList';
+export type NoteFormat = 'bold' | 'italic' | 'heading' | 'bulletList' | 'numberedList' | 'taskList';
 
 /** A change of a text: [from, to) replaced by `insert`, then [start, end) selected. */
 export interface TextChange {
@@ -116,7 +116,7 @@ export interface TextChange {
 /**
  * Markdown for `format` on the selection [start, end) of `text`: bold and italic surround it
  * (an empty selection gets the caret between the marks); a heading or a list mark goes at the
- * start of each line it touches, lists numbered from 1.
+ * start of each line it touches, lists numbered from 1, tasks unchecked.
  */
 export function formatMarkdown(text: string, start: number, end: number, format: NoteFormat): TextChange {
   if (format === 'bold' || format === 'italic') {
@@ -129,7 +129,33 @@ export function formatMarkdown(text: string, start: number, end: number, format:
   const lineEnd = text.indexOf('\n', end > start ? end - 1 : end);
   const to = lineEnd === -1 ? text.length : lineEnd;
   const lines = text.slice(from, to).split('\n');
-  const mark = (i: number) => (format === 'heading' ? '# ' : format === 'bulletList' ? '- ' : `${i + 1}. `);
+  const marks = { heading: '# ', bulletList: '- ', taskList: '- [ ] ' } as Record<string, string>;
+  const mark = (i: number) => marks[format] ?? `${i + 1}. `;
   const insert = lines.map((line, i) => mark(i) + line).join('\n');
   return { from, to, insert, start: start + mark(0).length, end: end + insert.length - (to - from) };
+}
+
+// A list item: indent, mark (-, *, + or a number with . or )), spaces, maybe a task box.
+const LIST_ITEM = /^(\s*)([-*+]|(\d{1,9})([.)]))(\s+)(\[[ xX]\]\s+)?/;
+
+/**
+ * What Enter does after the caret, in a Markdown list, as in GitHub's editor: a new item of
+ * the same list (the next number; a task unchecked); an item left empty ends the list, its
+ * mark removed. Null elsewhere (a plain line break), or with a selection, or a caret within
+ * the mark.
+ */
+export function continueList(text: string, start: number, end: number): TextChange | null {
+  if (start !== end) return null;
+  const lineStart = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
+  const lineEnd = text.indexOf('\n', start);
+  const line = text.slice(lineStart, lineEnd === -1 ? text.length : lineEnd);
+  const item = LIST_ITEM.exec(line);
+  if (!item || start < lineStart + item[0].length) return null;
+  const [mark, indent, bullet, number, delimiter, space, task] = item;
+  if (line.slice(mark.length).trim() === '' && start === lineStart + line.length) {
+    return { from: lineStart, to: start, insert: '', start: lineStart, end: lineStart };
+  }
+  const next = number === undefined ? bullet : `${Number(number) + 1}${delimiter}`;
+  const insert = `\n${indent}${next}${space}${task ? '[ ] ' : ''}`;
+  return { from: start, to: start, insert, start: start + insert.length, end: start + insert.length };
 }

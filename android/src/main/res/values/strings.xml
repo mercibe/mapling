@@ -38,6 +38,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <string name="format_heading">Heading</string>
     <string name="format_bullet_list">Bulleted list</string>
     <string name="format_numbered_list">Numbered list</string>
+    <string name="format_task_list">Task list</string>
     <string name="close_note">Back to the map</string>
     <string name="close">Close</string>
     <string name="open_map">Open a map</string>

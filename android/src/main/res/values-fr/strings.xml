@@ -36,6 +36,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
     <string name="format_heading">Titre</string>
     <string name="format_bullet_list">Liste à puces</string>
     <string name="format_numbered_list">Liste numérotée</string>
+    <string name="format_task_list">Liste de tâches</string>
     <string name="close_note">Retour à la carte</string>
     <string name="close">Fermer</string>
     <string name="open_map">Ouvrir une carte</string>

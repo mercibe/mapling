@@ -165,6 +165,16 @@ SPDX-License-Identifier: GPL-3.0-or-later
             android:src="@drawable/ic_format_list_numbered"
             app:tint="@color/node_icon"
             android:tooltipText="@string/format_numbered_list" />
+        <ImageButton
+            android:id="@+id/format_task_list"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="@dimen/node_button_width"
+            android:layout_height="48dp"
+            android:contentDescription="@string/format_task_list"
+            android:focusable="false"
+            android:src="@drawable/ic_checklist"
+            app:tint="@color/node_icon"
+            android:tooltipText="@string/format_task_list" />
     </LinearLayout>
 
     <!-- With a map open: its ends stay: Delete (the node, or the note shown) at the start,

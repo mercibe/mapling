@@ -8,7 +8,7 @@
 
 import type { Bridge, Command, Shortcut, View } from './bridge.ts';
 import { webLink, type Direction, type MindMap, type Note, type Side, type ViewNode } from './map.ts';
-import { copySafeHtml, formatMarkdown, markdownHtml, type NoteFormat } from './note.ts';
+import { continueList, copySafeHtml, formatMarkdown, markdownHtml, type NoteFormat, type TextChange } from './note.ts';
 import { DoubleTap, installTouchGestures, type TouchMap } from './touch.ts';
 
 // ---------- the parts of jsMind 0.9.1 used here (checked in its source) ----------
@@ -295,6 +295,7 @@ export class JsMindView implements View {
       editor.className = 'mapling-note-editor';
       editor.value = note.text;
       editor.addEventListener('input', () => this.bridge?.noteInput()); // typed, formatted, undone
+      this.continueListsOnEnter(editor);
       panel.append(editor);
       this.noteEditor = editor;
       editor.focus();
@@ -324,14 +325,24 @@ export class JsMindView implements View {
    */
   formatNote(format: NoteFormat): void {
     const editor = this.noteEditor;
-    if (!editor) return;
-    const change = formatMarkdown(editor.value, editor.selectionStart, editor.selectionEnd, format);
-    editor.focus();
-    editor.setSelectionRange(change.from, change.to);
-    if (!document.execCommand('insertText', false, change.insert)) {
-      editor.setRangeText(change.insert, change.from, change.to);
-    }
-    editor.setSelectionRange(change.start, change.end);
+    if (editor) applyChange(editor, formatMarkdown(editor.value, editor.selectionStart, editor.selectionEnd, format));
+  }
+
+  /**
+   * Enter in a Markdown list starts the next item (continueList), as one step of the editor's
+   * undo; Shift+Enter is a plain line break. Read from beforeinput, which virtual keyboards
+   * send without an Enter key; it does not tell whether Shift is down, keydown does.
+   */
+  private continueListsOnEnter(editor: HTMLTextAreaElement): void {
+    let plainBreak = false;
+    editor.addEventListener('keydown', (event) => { plainBreak = event.key === 'Enter' && event.shiftKey; });
+    editor.addEventListener('beforeinput', (event) => {
+      if (event.inputType !== 'insertLineBreak' || plainBreak) return;
+      const change = continueList(editor.value, editor.selectionStart, editor.selectionEnd);
+      if (!change) return;
+      event.preventDefault();
+      applyChange(editor, change);
+    });
   }
 
   /**
@@ -1040,6 +1051,19 @@ export function shortcutOf(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaK
   if (plain && event.key === 'Enter') return { command: 'addSibling' };
   if (plain && event.key === 'Delete') return { command: 'deleteNode' };
   return null;
+}
+
+/**
+ * Applies `change` to a text area through the browser's editing, so that its own undo takes
+ * it back in one step (setRangeText, which undo ignores, where execCommand is refused).
+ */
+function applyChange(editor: HTMLTextAreaElement, change: TextChange): void {
+  editor.focus();
+  editor.setSelectionRange(change.from, change.to);
+  if (!document.execCommand('insertText', false, change.insert)) {
+    editor.setRangeText(change.insert, change.from, change.to);
+  }
+  editor.setSelectionRange(change.start, change.end);
 }
 
 /** The format of a key in a note being edited: Ctrl+B bold, Ctrl+I italic (Cmd counts as Ctrl); else null. */

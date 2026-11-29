@@ -71,6 +71,7 @@
   "action.heading": "Titre",
   "action.bulletList": "Liste à puces",
   "action.numberedList": "Liste numérotée",
+  "action.taskList": "Liste de tâches",
   "action.previousNote": "Nœud précédent",
   "action.nextNote": "Nœud suivant",
   "action.editNote": "Modifier la note",
