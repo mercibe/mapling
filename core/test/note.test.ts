@@ -90,8 +90,8 @@ test('a Markdown note keeps its formatting, and its raw HTML is made safe like a
   assert.equal(rendered('~~gone~~ [web](https://example.org) [code](javascript:alert(1))'),
     '<div><p><del>gone</del> <a href="https://example.org">web</a> <a>code</a></p>\n</div>');
   assert.equal(rendered('a <script>alert(1)</script> <b onclick="x()">b</b>'), '<div><p>a  <b>b</b></p>\n</div>');
-  assert.equal(rendered('a  \nb\n\n---\n\n- [x] done ![image](x.png)'),
-    '<div><p>a<br/>b</p>\n<hr/>\n<ul>\n<li> done </li>\n</ul>\n</div>', 'no checkbox, no image');
+  assert.equal(rendered('a  \nb\n\n---\n\n- [x] done\n- [ ] todo ![image](x.png)'),
+    '<div><p>a<br/>b</p>\n<hr/>\n<ul>\n<li><input type="checkbox" disabled="" checked=""/> done</li>\n<li><input type="checkbox" disabled=""/> todo </li>\n</ul>\n</div>');
   assert.equal(rendered('| a |\n|---|\n| 1 |'),
     '<div><table>\n<thead>\n<tr>\n<th>a</th>\n</tr>\n</thead>\n<tbody><tr>\n<td>1</td>\n</tr>\n</tbody></table>\n</div>');
 });
@@ -101,6 +101,8 @@ test('a note shows nothing that could run code or reach the network', () => {
   assert.equal(safe('<a href="javascript:alert(1)">a</a><a href="other.mm#ID_1">b</a>'), '<div><a>a</a><a>b</a></div>');
   assert.equal(safe('<p style="background: url(https://example.org/x.png)">a</p><img src="https://example.org/y.png"/>'),
     '<div><p>a</p></div>');
+  assert.equal(safe('<input type="text" value="x"/><input type="checkbox" onclick="x()"/>'),
+    '<div><input type="checkbox" disabled=""/></div>');
   // An escape is a url() all the same for the browser (audit of 2026-11-21): no escape is kept.
   assert.equal(safe('<p style="color: #c00; background-image: u\\72l(https://audit.invalid/pixel)">a</p>'),
     '<div><p style="color: #c00">a</p></div>');

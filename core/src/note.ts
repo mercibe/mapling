@@ -10,9 +10,9 @@ import { webLink } from './map.ts';
 const ELEMENT_NODE = 1;
 const TEXT_NODE = 3;
 
-// What a note may show: text formatting, lists, tables, web links. Any other element
-// gives its content only (an image, which Mapling cannot reach, gives nothing); these
-// give nothing at all.
+// What a note may show: text formatting, lists, tables, web links, and disabled checkboxes
+// (see copySafeHtml). Any other element gives its content only (an image, which Mapling
+// cannot reach, gives nothing); these give nothing at all.
 const KEPT = new Set([
   'a', 'b', 'big', 'blockquote', 'br', 'caption', 'center', 'code', 'dd', 'del', 'div', 'dl', 'dt', 'em',
   'font', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'i', 'li', 'ol', 'p', 'pre', 's', 'small', 'span',
@@ -73,6 +73,17 @@ export function copySafeHtml(source: Element, target: Element): void {
     const el = node as Element;
     const name = el.tagName.toLowerCase();
     if (DROPPED.has(name)) continue;
+    // Checkboxes (Markdown task lists, or HTML): only shown, disabled; any other form control gives nothing.
+    if (name === 'input') {
+      if (el.getAttribute('type')?.toLowerCase() === 'checkbox') {
+        const box = doc.createElement('input');
+        box.setAttribute('type', 'checkbox');
+        box.setAttribute('disabled', '');
+        if (el.hasAttribute('checked')) box.setAttribute('checked', '');
+        target.appendChild(box);
+      }
+      continue;
+    }
     if (!KEPT.has(name)) {
       copySafeHtml(el, target);
       continue;
