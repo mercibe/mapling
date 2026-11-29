@@ -230,7 +230,7 @@ test('the first and last nodes have no previous or next; stepping goes from one 
   assert.deepEqual(revealed, [ROOT, HTML, LEFT]);
 });
 
-test('a Markdown note is edited on demand, then read again, as one edit undone like the others', () => {
+test('a Markdown note is edited on demand, then read again, as one edit undone on the map', () => {
   const { bridge, send, take, shown, type } = setup();
   send({ type: 'openNote', id: MARKDOWN });
   send({ type: 'editNote', editing: true });
@@ -241,8 +241,39 @@ test('a Markdown note is edited on demand, then read again, as one edit undone l
   assert.deepEqual(take(), [shownNote(MARKDOWN, 'Children with Markdown note', XML_HTML, NO_NOTE)]);
   assert.deepEqual(shown.at(-1), [{ text: 'changed', markdown: true }, false], 'read as written');
   assert.deepEqual(bridge.current?.map.note(MARKDOWN), { text: 'changed', markdown: true });
+  send({ type: 'closeNote' });
   send({ type: 'undo' });
   assert.match((bridge.current?.map.note(MARKDOWN) as { text: string }).text, /^# Main title/);
+});
+
+test('F2 switches a note between reading and editing, keeping what is typed; a note only read stays read', () => {
+  const { bridge, send, take, shown, type } = setup();
+  send({ type: 'openNote', id: MARKDOWN });
+  bridge.toggleNoteEditing();
+  assert.deepEqual(take().at(-1), shownNote(MARKDOWN, 'Children with Markdown note', XML_HTML, NO_NOTE, { editing: true }));
+  type('toggled');
+  bridge.toggleNoteEditing();
+  assert.deepEqual(take().at(-1), shownNote(MARKDOWN, 'Children with Markdown note', XML_HTML, NO_NOTE));
+  assert.deepEqual(shown.at(-1), [{ text: 'toggled', markdown: true }, false], 'read again, as written');
+  send({ type: 'openNote', id: HTML });
+  take();
+  bridge.toggleNoteEditing();
+  assert.deepEqual(take(), [], 'an HTML note is only read');
+});
+
+test('Escape reads again a note edited, keeping what is typed, then closes it', () => {
+  const { bridge, send, take, shown, edit, type } = setup();
+  edit(MARKDOWN);
+  type('escaped');
+  take();
+  bridge.escapeNote();
+  assert.deepEqual(take(), [shownNote(MARKDOWN, 'Children with Markdown note', XML_HTML, NO_NOTE)]);
+  assert.deepEqual(shown.at(-1), [{ text: 'escaped', markdown: true }, false], 'read, as written');
+  assert.deepEqual(bridge.current?.map.note(MARKDOWN), { text: 'escaped', markdown: true });
+  bridge.escapeNote();
+  assert.deepEqual(take().at(-1), { v: 1, type: 'noteChanged', note: null }, 'closed');
+  send({ type: 'closeNote' });
+  assert.deepEqual(take(), [], 'already closed');
 });
 
 test('a note typed is kept on closing, or on going to another node, which is then read', () => {
@@ -359,22 +390,24 @@ test('removeNote removes a note of any kind, MODIFIED changed; false on a node w
   assert.equal(map.note(MARKDOWN), null);
 });
 
-test('deleteNote removes the note shown, Markdown or HTML, which stays shown, empty and read', () => {
+test('deleteNote removes the note shown, Markdown or HTML, and closes it so undo is at hand', () => {
   const { bridge, send, take, shown, sent, edit, type } = setup();
   edit(MARKDOWN);
   type('typed, dropped');
   take();
   send({ type: 'deleteNote', id: MARKDOWN });
   assert.equal(bridge.current?.map.note(MARKDOWN), null);
-  assert.deepEqual(take(), [shownNote(MARKDOWN, 'Children with Markdown note', XML_HTML, NO_NOTE, { hasNote: false })]);
-  assert.deepEqual(shown.at(-1), [{ text: '', markdown: true }, false], 'empty, read');
+  assert.deepEqual(sent.filter((m) => m.type === 'historyChanged').at(-1), { v: 1, type: 'historyChanged', canUndo: true, canRedo: false });
+  assert.deepEqual(take(), [{ v: 1, type: 'noteChanged', note: null }]);
+  assert.deepEqual(shown.at(-1), [null, false], 'closed');
   send({ type: 'openNote', id: HTML });
+  take();
   send({ type: 'deleteNote', id: HTML });
   assert.equal(bridge.current?.map.note(HTML), null);
-  assert.deepEqual(take().at(-1), shownNote(HTML, 'node1', null, 'ID_192583075', { hasNote: false, previous: ROOT }));
+  assert.deepEqual(take(), [{ v: 1, type: 'noteChanged', note: null }]);
   send({ type: 'undo' });
-  assert.ok(bridge.current?.map.note(HTML), 'one edit, undone with the note read: it comes back');
-  assert.deepEqual(take(), [shownNote(HTML, 'node1', ROOT, 'ID_192583075', { editable: false })], 'and is shown again');
+  assert.ok(bridge.current?.map.note(HTML), 'one edit, undone right away on the map: it comes back');
+  take();
   send({ type: 'deleteNote', id: 'ID_unknown' });
   assert.equal(sent.at(-1).code, 'OUTDATED_COMMAND');
   edit(NO_NOTE);
@@ -388,7 +421,7 @@ test('deleteNote removes the note shown, Markdown or HTML, which stays shown, em
   assert.ok(readOnly.bridge.current?.map.note(HTML), 'ignored on a read-only map');
 });
 
-test('while a note is edited, undo and redo act on its text only; read, on the map', () => {
+test('while a note is edited, undo and redo act on its text only; read, on nothing; closed, on the map', () => {
   const { bridge, send, sent, edit, type } = setup();
   const history = () => sent.filter((m) => m.type === 'historyChanged').map((m) => [m.canUndo, m.canRedo]);
   bridge.edit((map) => map.updateText(ROOT, 'changed root'));
@@ -408,9 +441,12 @@ test('while a note is edited, undo and redo act on its text only; read, on the m
   type('three');
   send({ type: 'editNote', editing: false });
   assert.deepEqual(bridge.current?.map.note(MARKDOWN), { text: 'three', markdown: true });
+  assert.deepEqual(history().at(-1), [false, false], 'read: no history');
   send({ type: 'undo' });
-  assert.match((bridge.current?.map.note(MARKDOWN) as { text: string }).text, /^# Main title/, 'read: undo acts on the map, the note as it was');
-  send({ type: 'editNote', editing: true });
-  bridge.closeNote(); // Escape with nothing typed: the map's history is reported back
-  assert.deepEqual(history().slice(-2), [[false, false], [true, true]]);
+  send({ type: 'redo' });
+  assert.deepEqual(bridge.current?.map.note(MARKDOWN), { text: 'three', markdown: true }, 'read: undo and redo ignored');
+  bridge.closeNote(); // the map's history is reported back
+  assert.deepEqual(history().at(-1), [true, false]);
+  send({ type: 'undo' });
+  assert.match((bridge.current?.map.note(MARKDOWN) as { text: string }).text, /^# Main title/, 'closed: undo acts on the map');
 });

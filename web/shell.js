@@ -608,12 +608,14 @@ function render() {
   const version = document.getElementById('about-version');
   version.hidden = !version.dataset.version;
   version.textContent = t('about.version', { version: version.dataset.version });
-  // A note shown over the map: only the way back, and the node's text as the title.
-  for (const element of document.querySelectorAll('[data-with-map], [data-without-note], [data-with-note], [data-with-edited-note]')) {
+  // A note shown over the map: only the way back, and the node's text as the title; undo and
+  // redo only while it is edited, since they then act on its text alone.
+  for (const element of document.querySelectorAll('[data-with-map], [data-without-note], [data-with-note], [data-with-edited-note], [data-without-read-note]')) {
     element.hidden = (element.hasAttribute('data-with-map') && !map)
       || (element.hasAttribute('data-without-note') && !!state.note)
       || (element.hasAttribute('data-with-note') && !state.note)
-      || (element.hasAttribute('data-with-edited-note') && !state.note?.editing);
+      || (element.hasAttribute('data-with-edited-note') && !state.note?.editing)
+      || (element.hasAttribute('data-without-read-note') && !!state.note && !state.note.editing);
   }
   // A pencil to edit the note read, an eye to read the note edited.
   document.getElementById('edit-note-icon').setAttribute('href', `icons.svg#${state.note?.editing ? 'visibility' : 'edit'}`);

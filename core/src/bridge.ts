@@ -266,6 +266,20 @@ export class Bridge {
     if (target) this.openNote(target);
   }
 
+  /** Switches the note shown between read and edited (F2), as the shell's pencil and eye do. */
+  toggleNoteEditing(): void {
+    this.editNote(!this.noteEditing);
+  }
+
+  /**
+   * Escape: a note edited is read again, keeping what was typed (as the eye does); a note read
+   * is closed. Unlike a node's text, whose Escape gives up what was typed.
+   */
+  escapeNote(): void {
+    if (this.noteEditing) this.editNote(false);
+    else this.closeNote();
+  }
+
   /** Shows the note shown again, read or edited, and tells the shell. */
   private showNote(editing: boolean): void {
     const key = this.noteKey as string;
@@ -328,7 +342,7 @@ export class Bridge {
 
   /**
    * Closes the note shown over the map, if any, keeping what was typed (the shell's back,
-   * Escape); the map shows its node again.
+   * Ctrl+< and Ctrl+>, Escape once the note is read); the map shows its node again.
    */
   closeNote(): void {
     const key = this.noteKey;
@@ -343,8 +357,9 @@ export class Bridge {
 
   /**
    * Removes the note of a node, whatever its kind, as one edit undone like the others; what is
-   * being typed in it is dropped. Shown, it stays shown, empty and read. Ignored on a node with
-   * no note in the map: a new note being typed is kept, as nothing could bring it back.
+   * being typed in it is dropped. Shown, it closes (back to the map, where undo can bring it
+   * back). Ignored on a node with no note in the map: a new note being typed is kept, as
+   * nothing could bring it back.
    */
   private deleteNote(key: string): void {
     const session = this.session;
@@ -356,7 +371,7 @@ export class Bridge {
     if (shown) this.noteEditing = false;
     this.edit((map) => map.removeNote(key));
     this.view.show(session.map.toView(this.locale), this.readOnly, true); // without its note icon
-    if (shown) this.showNote(false);
+    if (shown) this.closeNote();
   }
 
   /** The note being edited changed, typed or undone: the shell learns what it can undo. */
@@ -578,27 +593,29 @@ export class Bridge {
   }
 
   /**
-   * Undoes or redoes in the note being edited, if one is; else in the map, whose note shown,
-   * read, is shown again (a note deleted comes back).
+   * Undoes or redoes in the note being edited, if one is, never in the map; a note read has
+   * no history (the shell hides its buttons): the map's is used once the note is closed.
    */
   private history(direction: 'undo' | 'redo'): void {
     const session = this.session;
     if (!session || this.readOnly) return;
-    if (this.noteEditing) return this.view.undoNote(direction);
+    if (this.noteKey !== null) {
+      if (this.noteEditing) this.view.undoNote(direction);
+      return;
+    }
     if (direction === 'undo' ? session.undo() : session.redo()) {
       this.view.show(session.map.toView(this.locale), this.readOnly, true);
-      if (this.noteKey !== null && session.map.has(this.noteKey)) this.showNote(false);
     }
   }
 
   /**
    * Sends dirtyChanged and historyChanged when, and only when, they change. The history is
-   * the note's while one is edited, else the map's.
+   * the note's while one is edited, none while one is read, else the map's.
    */
   private reportState(): void {
     const session = this.session;
     const editable = !!session && !this.readOnly;
-    const history = this.noteEditing ? this.view.noteHistory() : session;
+    const history = this.noteKey === null ? session : this.noteEditing ? this.view.noteHistory() : null;
     const now = {
       dirty: !!session && session.dirty,
       canUndo: editable && !!history?.canUndo,

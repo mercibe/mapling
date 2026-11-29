@@ -378,7 +378,7 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, backClosesDrawer)
     }
 
-    /** Undo, redo and save, always at hand. */
+    /** Undo, redo and save, at hand (undo and redo hidden while a note is only read). */
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         val tint = getColorStateList(R.color.toolbar_icon)
         for ((id, title, icon) in TOOLBAR_ACTIONS) {
@@ -393,7 +393,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onPrepareOptionsMenu(menu: Menu): Boolean {
         val open = document != null
-        for ((id, _, _) in TOOLBAR_ACTIONS) menu.findItem(id).isVisible = open
+        // Under a note, undo and redo act on its text alone: hidden while it is only read.
+        val noteRead = note?.optBoolean("editing") == false
+        menu.findItem(MENU_UNDO).isVisible = open && !noteRead
+        menu.findItem(MENU_REDO).isVisible = open && !noteRead
         menu.findItem(MENU_UNDO).isEnabled = canUndo
         menu.findItem(MENU_REDO).isEnabled = canRedo
         // A new map can be saved as it is: its first save gives it a file.
