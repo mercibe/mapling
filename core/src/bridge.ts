@@ -6,7 +6,7 @@
 
 import { MapError } from './errors.ts';
 import { linkAsTyped, MindMap, type BranchSummary, type Direction, type HiddenKind, type Note, type ViewNode } from './map.ts';
-import type { NoteFormat } from './note.ts';
+import { tidyTaskBoxes, type NoteFormat } from './note.ts';
 import { MapSession } from './session.ts';
 
 export const PROTOCOL_VERSION = 1;
@@ -321,12 +321,12 @@ export class Bridge {
     this.showNote(editing);
   }
 
-  /** Writes the text of the note being edited into the map: an edit, undone like the others. */
+  /** Writes the text of the note being edited into the map, its task boxes tidied: an edit, undone like the others. */
   private commitNote(): void {
     const key = this.noteKey;
     const text = this.noteEditing ? this.view.noteText() : null;
     if (key === null || text === null || this.readOnly || !this.session?.map.has(key)) return;
-    this.edit((map) => map.setNote(key, text));
+    this.edit((map) => map.setNote(key, tidyTaskBoxes(text)));
   }
 
   /**

@@ -116,7 +116,8 @@ export interface TextChange {
 /**
  * Markdown for `format` on the selection [start, end) of `text`: bold and italic surround it
  * (an empty selection gets the caret between the marks); a heading or a list mark goes at the
- * start of each line it touches, lists numbered from 1, tasks unchecked.
+ * start of each line it touches, lists numbered from 1, tasks unchecked; a heading again goes
+ * one level deeper (headingMark).
  */
 export function formatMarkdown(text: string, start: number, end: number, format: NoteFormat): TextChange {
   if (format === 'bold' || format === 'italic') {
@@ -129,10 +130,20 @@ export function formatMarkdown(text: string, start: number, end: number, format:
   const lineEnd = text.indexOf('\n', end > start ? end - 1 : end);
   const to = lineEnd === -1 ? text.length : lineEnd;
   const lines = text.slice(from, to).split('\n');
-  const marks = { heading: '# ', bulletList: '- ', taskList: '- [ ] ' } as Record<string, string>;
-  const mark = (i: number) => marks[format] ?? `${i + 1}. `;
-  const insert = lines.map((line, i) => mark(i) + line).join('\n');
-  return { from, to, insert, start: start + mark(0).length, end: end + insert.length - (to - from) };
+  const marks = { bulletList: '- ', taskList: '- [ ] ' } as Record<string, string>;
+  const mark = (line: string, i: number) => (format === 'heading' ? headingMark(line) : marks[format] ?? `${i + 1}. `);
+  const insert = lines.map((line, i) => mark(line, i) + line).join('\n');
+  return { from, to, insert, start: start + mark(lines[0], 0).length, end: end + insert.length - (to - from) };
+}
+
+/**
+ * What the heading button puts before a line: `# ` on a line that is no heading, one more `#`
+ * on a heading (`## ` for `# `), nothing past level 6, the deepest in Markdown. The space stays,
+ * so that the line is a heading at every step.
+ */
+function headingMark(line: string): string {
+  const level = /^(#{1,6}) /.exec(line)?.[1].length ?? 0;
+  return level === 0 ? '# ' : level < 6 ? '#' : '';
 }
 
 // A list item: indent, mark (-, *, + or a number with . or )), spaces, maybe a task box.
@@ -158,4 +169,16 @@ export function continueList(text: string, start: number, end: number): TextChan
   const next = number === undefined ? bullet : `${Number(number) + 1}${delimiter}`;
   const insert = `\n${indent}${next}${space}${task ? '[ ] ' : ''}`;
   return { from: start, to: start, insert, start: start + insert.length, end: start + insert.length };
+}
+
+// A task box at the start of a list item, with stray spaces or none: `[ x]`, `[x ]`, `[  ]`, `[]`.
+const LOOSE_TASK_BOX = /^([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)\[[ \t]*([xX]?)[ \t]*\]/gm;
+
+/**
+ * The task boxes of a Markdown text as they must be written to show a checkbox (`[x]`, `[X]`
+ * or `[ ]`, nothing else), from what is easily typed around the x. Only at the start of a
+ * list item; any other text is unchanged.
+ */
+export function tidyTaskBoxes(text: string): string {
+  return text.replace(LOOSE_TASK_BOX, (_box, item: string, x: string) => `${item}[${x || ' '}]`);
 }

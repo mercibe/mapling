@@ -8,7 +8,7 @@
 import { fixture } from './setup.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Bridge, continueList, copySafeHtml, formatMarkdown, markdownHtml, MindMap, type Note, type ViewNode } from '../src/index.ts';
+import { Bridge, continueList, copySafeHtml, formatMarkdown, markdownHtml, tidyTaskBoxes, MindMap, type Note, type ViewNode } from '../src/index.ts';
 
 const notes = fixture('fixture10-notes.mm');
 const HTML = 'ID_174053484'; // node1: HTML, no CONTENT-TYPE
@@ -172,6 +172,34 @@ test('the Markdown bar surrounds the selection, or marks the lines it touches', 
   assert.deepEqual(apply('one\ntwo\nthree', 0, 4, 'bulletList'), ['- one\ntwo\nthree', 'one\n']);
   assert.deepEqual(apply('one\ntwo', 4, 4, 'heading'), ['one\n# two', ''], 'a caret alone at a line start');
   assert.deepEqual(apply('buy\nmilk', 0, 5, 'taskList'), ['- [ ] buy\n- [ ] milk', 'buy\n- [ ] m']);
+});
+
+test('the heading button again makes a heading one level deeper, down to level 6', () => {
+  const heading = (text: string, start = text.length, end = start) => {
+    const c = formatMarkdown(text, start, end, 'heading');
+    return [text.slice(0, c.from) + c.insert + text.slice(c.to), c.start];
+  };
+  assert.deepEqual(heading(''), ['# ', 2]);
+  assert.deepEqual(heading('# '), ['## ', 3], 'a heading begun, deeper: the caret after its space');
+  assert.deepEqual(heading('## Title', 5), ['### Title', 6]);
+  assert.deepEqual(heading('###### Six'), ['###### Six', 10], 'no deeper than 6');
+  assert.deepEqual(heading('#tag'), ['# #tag', 6], 'no space: not a heading yet');
+  assert.deepEqual(heading('a\n# b', 0, 5), ['# a\n## b', 2], 'each line its own level');
+});
+
+test('task boxes typed with stray spaces are written as Markdown needs them, in list items only', () => {
+  assert.equal(tidyTaskBoxes('- [ x] a\n* [x ] b\n  + [ X ] c\n1. [  ] d\n2) [] e'), '- [x] a\n* [x] b\n  + [X] c\n1. [ ] d\n2) [ ] e');
+  assert.equal(tidyTaskBoxes('- [x] done\n- [ ] todo'), '- [x] done\n- [ ] todo', 'already right');
+  assert.equal(tidyTaskBoxes('see [ x ] here\n-[ x] no\n- a [ x] later'), 'see [ x ] here\n-[ x] no\n- a [ x] later', 'not a list item\'s box');
+  assert.equal(tidyTaskBoxes('- [ y] other'), '- [ y] other');
+});
+
+test('a task box typed loosely is written tidy when the note goes into the map', () => {
+  const { bridge, send, edit, type } = setup();
+  edit(NO_NOTE);
+  type('- [ x] milk');
+  send({ type: 'closeNote' });
+  assert.deepEqual(bridge.current?.map.note(NO_NOTE), { text: '- [x] milk', markdown: true });
 });
 
 test('Enter in a Markdown list starts the next item; on an empty item, it ends the list', () => {

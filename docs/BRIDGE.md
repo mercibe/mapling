@@ -148,7 +148,7 @@ Shows the note of node `id` over the map, read (see `noteChanged`), as touching 
 { "v": 1, "type": "editNote", "editing": true }
 ```
 
-Starts or stops editing the note shown (the shell's pencil and eye; the core does the same on F2, see `noteChanged`). `true` edits it as plain text, the text area focused, when it is `editable` (see `noteChanged`); ignored otherwise, or when no note is shown. `false` writes what was typed in the map, as one edit undone with `undo`, and shows the note read again: a new note is created only once something is typed, as Freeplane writes it (`CONTENT-TYPE="plain/markdown"`, its text in `<text>`, before the node's children), and a note left blank is removed, as in Freeplane; `MODIFIED` changes. What is typed is also written before a draft (`flushDraft`) or a save (`save`), without leaving the editor. Each change is told by `noteChanged`.
+Starts or stops editing the note shown (the shell's pencil and eye; the core does the same on F2, see `noteChanged`). `true` edits it as plain text, the text area focused, when it is `editable` (see `noteChanged`); ignored otherwise, or when no note is shown. `false` writes what was typed in the map, as one edit undone with `undo` (a task box typed with stray spaces at the start of a list item, `[ x]` or `[  ]`, is written `[x]` or `[ ]`, the only forms that show a checkbox), and shows the note read again: a new note is created only once something is typed, as Freeplane writes it (`CONTENT-TYPE="plain/markdown"`, its text in `<text>`, before the node's children), and a note left blank is removed, as in Freeplane; `MODIFIED` changes. What is typed is also written before a draft (`flushDraft`) or a save (`save`), without leaving the editor. Each change is told by `noteChanged`.
 
 ### `formatNote`
 
@@ -156,7 +156,7 @@ Starts or stops editing the note shown (the shell's pencil and eye; the core doe
 { "v": 1, "type": "formatNote", "format": "bold" }
 ```
 
-Applies a Markdown format to the selection of the note being edited: `bold` and `italic` surround it with `**` or `*` (an empty selection gets the caret between them); `heading`, `bulletList`, `numberedList` and `taskList` put `# `, `- `, `1. `, `2. `… or `- [ ] ` at the start of each line it touches. The editor's own undo takes it back. Ignored when no note is edited. The shell's buttons must not take the focus from the note's text, so that the keyboard stays open.
+Applies a Markdown format to the selection of the note being edited: `bold` and `italic` surround it with `**` or `*` (an empty selection gets the caret between them); `heading`, `bulletList`, `numberedList` and `taskList` put `# `, `- `, `1. `, `2. `… or `- [ ] ` at the start of each line it touches; `heading` on a line that is already a heading makes it one level deeper (`# ` gives `## `, up to `###### `), its space kept. The editor's own undo takes it back. Ignored when no note is edited. The shell's buttons must not take the focus from the note's text, so that the keyboard stays open.
 
 ### `closeNote`
 
