@@ -421,7 +421,8 @@ export class JsMindView implements View {
    * The panel a note is shown in, over the map, scrolled on its own. Ctrl+< and Ctrl+>, which
    * opened it, close it, as the shell's back does; Escape too, once the note is read (an edited
    * one is read first, see Bridge.escapeNote). F2 switches between reading and
-   * editing, as the shell's pencil and eye do; while it is read, PageUp and
+   * editing, as the shell's pencil and eye do; while it is edited, Ctrl+B and Ctrl+I format it
+   * as the shell's bar does; while it is read, PageUp and
    * PageDown show the previous and next node's note (in the editor, they keep their role).
    * Undo, redo and save go to the shell, as on the map: the bridge applies undo and redo to
    * the editor, if the note is edited, and saves what is typed. Its web links open apart, through the shell.
@@ -434,9 +435,11 @@ export class JsMindView implements View {
     panel.addEventListener('keydown', (event) => {
       const plain = !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey;
       const shortcut = shortcutOf(event);
+      const format = this.noteEditor ? noteFormatOf(event) : null;
       if (event.key === 'Escape') this.bridge?.escapeNote();
       else if (shortcut?.command === 'openNote') this.bridge?.closeNote();
       else if (shortcut && ['undo', 'redo', 'save'].includes(shortcut.command)) this.bridge?.shortcut(shortcut);
+      else if (format) this.formatNote(format);
       else if (plain && event.key === 'F2') this.bridge?.toggleNoteEditing();
       else if (plain && !this.noteEditor && event.key === 'PageUp') this.bridge?.stepNote(-1);
       else if (plain && !this.noteEditor && event.key === 'PageDown') this.bridge?.stepNote(1);
@@ -1037,6 +1040,13 @@ export function shortcutOf(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaK
   if (plain && event.key === 'Enter') return { command: 'addSibling' };
   if (plain && event.key === 'Delete') return { command: 'deleteNode' };
   return null;
+}
+
+/** The format of a key in a note being edited: Ctrl+B bold, Ctrl+I italic (Cmd counts as Ctrl); else null. */
+export function noteFormatOf(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'shiftKey'>): NoteFormat | null {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return null;
+  const key = event.key.toLowerCase();
+  return key === 'b' ? 'bold' : key === 'i' ? 'italic' : null;
 }
 
 /**

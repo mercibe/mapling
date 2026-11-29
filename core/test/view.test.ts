@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { edgeSibling, leftEmpty, PLACEHOLDER, scrollToShow, shortcutOf, shownText, textOffsetAt } from '../src/jsmind-view.ts';
+import { edgeSibling, leftEmpty, noteFormatOf, PLACEHOLDER, scrollToShow, shortcutOf, shownText, textOffsetAt } from '../src/jsmind-view.ts';
 
 const area = { left: 0, top: 100, right: 400, bottom: 500 };
 const box = (left: number, top: number, width: number, height: number) => ({ left, top, right: left + width, bottom: top + height });
@@ -114,6 +114,18 @@ test('the root has no siblings: it stays selected', () => {
 
 const press = (key: string, modifiers: { ctrl?: boolean; meta?: boolean; alt?: boolean; shift?: boolean } = {}) =>
   shortcutOf({ key, ctrlKey: !!modifiers.ctrl, metaKey: !!modifiers.meta, altKey: !!modifiers.alt, shiftKey: !!modifiers.shift });
+
+test('in a note being edited, Ctrl+B and Ctrl+I give bold and italic; no key gives a heading', () => {
+  const key = (k: string, m: { ctrl?: boolean; meta?: boolean; alt?: boolean; shift?: boolean } = {}) =>
+    noteFormatOf({ key: k, ctrlKey: !!m.ctrl, metaKey: !!m.meta, altKey: !!m.alt, shiftKey: !!m.shift });
+  assert.equal(key('b', { ctrl: true }), 'bold');
+  assert.equal(key('I', { meta: true }), 'italic', 'Cmd counts as Ctrl; Caps Lock does not matter');
+  assert.equal(key('b'), null, 'typed');
+  assert.equal(key('b', { ctrl: true, shift: true }), null);
+  assert.equal(key('i', { ctrl: true, alt: true }), null, 'AltGr is Ctrl+Alt on some systems');
+  assert.equal(key('1', { ctrl: true }), null);
+  assert.equal(shortcutOf({ key: 'b', ctrlKey: true, metaKey: false, altKey: false, shiftKey: false }), null, 'nothing on the map');
+});
 
 test('Enter, Insert, Tab and Delete add a sibling, add a child and delete the node', () => {
   assert.deepEqual(press('Enter'), { command: 'addSibling' });
