@@ -8,7 +8,7 @@
 import { fixture } from './setup.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Bridge, continueList, copySafeHtml, formatMarkdown, markdownHtml, tidyTaskBoxes, MindMap, type Note, type ViewNode } from '../src/index.ts';
+import { Bridge, continueList, copySafeHtml, formatMarkdown, markdownHtml, taskStates, tidyTaskBoxes, toggleTask, MindMap, type Note, type ViewNode } from '../src/index.ts';
 
 const notes = fixture('fixture10-notes.mm');
 const HTML = 'ID_174053484'; // node1: HTML, no CONTENT-TYPE
@@ -200,6 +200,44 @@ test('a task box typed loosely is written tidy when the note goes into the map',
   type('- [ x] milk');
   send({ type: 'closeNote' });
   assert.deepEqual(bridge.current?.map.note(NO_NOTE), { text: '- [x] milk', markdown: true });
+});
+
+test('the tasks of a Markdown text are those marked shows, nested and quoted too, none in code', () => {
+  const text = '- [ ] a\n  - [x] b\n\n```\n- [ ] code\n```\n\n> 1. [X] c\n\n- [y] not\n- d';
+  assert.deepEqual(taskStates(text), [false, true, true]);
+  assert.equal(rendered(text).match(/<input /g)?.length, 3, 'one checkbox each');
+});
+
+test('a task is checked or unchecked by its index, the boxes in code blocks left alone', () => {
+  const text = '```\n- [ ] code\n```\n- [ ] a\n  - [x] b\n> - [X] c';
+  assert.equal(toggleTask(text, 0), '```\n- [ ] code\n```\n- [x] a\n  - [x] b\n> - [X] c');
+  assert.equal(toggleTask(text, 1), '```\n- [ ] code\n```\n- [ ] a\n  - [ ] b\n> - [X] c');
+  assert.equal(toggleTask(text, 2), '```\n- [ ] code\n```\n- [ ] a\n  - [x] b\n> - [ ] c');
+  assert.equal(toggleTask(text, 3), null, 'no such task');
+  assert.equal(toggleTask('- [ ] a', -1), null);
+});
+
+test('a task of a Markdown note read is checked as one edit, undone on the map; not in a note only read', () => {
+  const { bridge, send, edit, type } = setup();
+  edit(NO_NOTE);
+  type('- [ ] milk\n- [ ] eggs');
+  send({ type: 'editNote', editing: false });
+  assert.equal(bridge.toggleNoteTask(1), true);
+  assert.deepEqual(bridge.current?.map.note(NO_NOTE), { text: '- [ ] milk\n- [x] eggs', markdown: true });
+  assert.equal(bridge.toggleNoteTask(5), false, 'no such task');
+  send({ type: 'closeNote' });
+  send({ type: 'undo' });
+  assert.deepEqual(bridge.current?.map.note(NO_NOTE), { text: '- [ ] milk\n- [ ] eggs', markdown: true });
+  send({ type: 'openNote', id: HTML });
+  assert.equal(bridge.toggleNoteTask(0), false, 'an HTML note');
+  edit(NO_NOTE);
+  assert.equal(bridge.toggleNoteTask(0), false, 'a note being edited');
+});
+
+test('no task is checked in a read-only map', () => {
+  const { bridge, send } = setup(true);
+  send({ type: 'openNote', id: MARKDOWN });
+  assert.equal(bridge.toggleNoteTask(0), false);
 });
 
 test('Enter in a Markdown list starts the next item; on an empty item, it ends the list', () => {

@@ -8,7 +8,7 @@
 
 import type { Bridge, Command, Shortcut, View } from './bridge.ts';
 import { webLink, type Direction, type MindMap, type Note, type Side, type ViewNode } from './map.ts';
-import { continueList, copySafeHtml, formatMarkdown, markdownHtml, type NoteFormat, type TextChange } from './note.ts';
+import { continueList, copySafeHtml, formatMarkdown, markdownHtml, taskStates, type NoteFormat, type TextChange } from './note.ts';
 import { DoubleTap, installTouchGestures, type TouchMap } from './touch.ts';
 
 // ---------- the parts of jsMind 0.9.1 used here (checked in its source) ----------
@@ -110,6 +110,9 @@ const ZOOM_SETTLED_MS = 150;
 /** Room left around a node the arrow keys select, when the map scrolls to show it. */
 const SHOW_MARGIN_PX = 16;
 
+/** How far from a task box (16 px) a tap still reaches it: 64 px wide in all, more than Material's 48 (taps measured on a phone land up to 14 px right of the box). */
+const TASK_REACH_PX = 24;
+
 /** Text of a node being added, until its text is validated (neutral: no language). */
 export const PLACEHOLDER = '…';
 const PENDING_ID = '_pending';
@@ -119,6 +122,8 @@ export class JsMindView implements View {
   /** Where a note is shown, over the map (see createNotePanel), and its editor while one is edited. */
   private readonly notePanel: HTMLElement;
   private noteEditor: HTMLTextAreaElement | null = null;
+  /** The checkboxes of the Markdown note read, one per task of its text (taskStates); else none. */
+  private noteTasks: HTMLInputElement[] = [];
   private bridge: Bridge | null = null;
   private cancelled = false; // Escape: the edit ending now changes nothing
   /** Where the next editing puts the caret: set by a double tap, else the text's end. */
@@ -286,6 +291,7 @@ export class JsMindView implements View {
     panel.textContent = '';
     panel.hidden = !note;
     this.noteEditor = null;
+    this.noteTasks = [];
     if (!note) {
       this.jm.view.e_panel.focus({ preventScroll: true });
       return;
@@ -306,6 +312,9 @@ export class JsMindView implements View {
     else if (note.markdown) {
       content.className = 'mapling-note-markdown';
       copySafeHtml(new DOMParser().parseFromString(markdownHtml(note.text), 'text/html').body, content);
+      // A checkbox written as HTML in the text would shift them: then none can be tapped.
+      const boxes = Array.from(content.getElementsByTagName('input'));
+      if (boxes.length === taskStates(note.text).length) this.noteTasks = boxes;
     } else {
       content.className = 'mapling-note-text';
       content.textContent = note.text;
@@ -459,13 +468,30 @@ export class JsMindView implements View {
     });
     panel.addEventListener('click', (event) => {
       const anchor = (event.target as Element).closest('a');
-      if (!anchor) return;
+      if (!anchor) return this.tapTask(event.clientX, event.clientY);
       event.preventDefault();
       const url = webLink(anchor.getAttribute('href'));
       if (url) this.bridge?.openLink(url);
     });
     (this.jm.view.e_panel.parentElement as HTMLElement).append(panel);
     return panel;
+  }
+
+  /**
+   * A tap on a task box of the note read, or within TASK_REACH_PX of it (a finger is wider than
+   * the box), checks or unchecks it through the bridge; the nearest box wins. The box stays
+   * disabled: it is flipped here only once the map holds the change, as drawing it again would.
+   */
+  private tapTask(x: number, y: number): void {
+    let nearest = -1;
+    let reach = TASK_REACH_PX;
+    this.noteTasks.forEach((box, i) => {
+      const r = box.getBoundingClientRect();
+      const distance = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
+      if (distance <= reach) [nearest, reach] = [i, distance];
+    });
+    const box = this.noteTasks[nearest];
+    if (box && this.bridge?.toggleNoteTask(nearest)) box.checked = !box.checked;
   }
 
   /**

@@ -338,7 +338,7 @@ The user touched the icon of a node's web link. The shell opens the address apar
 { "v": 1, "type": "noteChanged", "note": null }
 ```
 
-A note is now shown over the whole map, or closed (`null`). The user touched the note icon of a node, or the shell sent `openNote`; the core shows the note itself, read. Read, HTML is shown without what could run code, reach the network or leave the note's area (scripts, event attributes, images, links other than `http` and `https`, styles other than text, colors, sizes and boxes); Markdown is rendered as Freeplane renders it, then shown the same way; other plain text (LaTeX…) as written.
+A note is now shown over the whole map, or closed (`null`). The user touched the note icon of a node, or the shell sent `openNote`; the core shows the note itself, read. Read, HTML is shown without what could run code, reach the network or leave the note's area (scripts, event attributes, images, links other than `http` and `https`, styles other than text, colors, sizes and boxes); Markdown is rendered as Freeplane renders it, then shown the same way; other plain text (LaTeX…) as written. In a Markdown note read and `editable`, touching a task's checkbox, or near it, checks or unchecks it, as on GitHub: `[ ]` becomes `[x]` in the text, or back, as one edit undone with `undo` once the note is closed; `MODIFIED` changes. No message comes for it but `dirtyChanged`; the note stays shown, read.
 
 | Field | Meaning |
 |---|---|

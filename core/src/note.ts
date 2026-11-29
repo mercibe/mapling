@@ -182,3 +182,32 @@ const LOOSE_TASK_BOX = /^([ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+)\[[ \t]*([xX]?)[ \t]
 export function tidyTaskBoxes(text: string): string {
   return text.replace(LOOSE_TASK_BOX, (_box, item: string, x: string) => `${item}[${x || ' '}]`);
 }
+
+/** Whether each task of a Markdown text is checked, in the order marked shows their checkboxes. */
+export function taskStates(text: string): boolean[] {
+  const states: boolean[] = [];
+  marked.walkTokens(marked.lexer(text), (token) => {
+    if (token.type === 'list_item' && token.task) states.push(!!token.checked);
+  });
+  return states;
+}
+
+// A task box at the start of a list item, quoted or not: what is between its brackets is captured.
+const TASK_BOX = /^([ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[)([ xX])\]/gm;
+
+/**
+ * The text with its `index`-th task (taskStates) checked or unchecked; null when it is not
+ * found. Each box at the start of a line is tried: the right one is the box whose change flips
+ * that task and no other (a box in a code block flips none).
+ */
+export function toggleTask(text: string, index: number): string | null {
+  const states = taskStates(text);
+  if (index < 0 || index >= states.length) return null;
+  const expected = states.map((checked, i) => (i === index ? !checked : checked)).join();
+  for (const box of text.matchAll(TASK_BOX)) {
+    const at = (box.index as number) + box[1].length;
+    const toggled = text.slice(0, at) + (box[2] === ' ' ? 'x' : ' ') + text.slice(at + 1);
+    if (taskStates(toggled).join() === expected) return toggled;
+  }
+  return null;
+}

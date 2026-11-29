@@ -6,7 +6,7 @@
 
 import { MapError } from './errors.ts';
 import { linkAsTyped, MindMap, type BranchSummary, type Direction, type HiddenKind, type Note, type ViewNode } from './map.ts';
-import { tidyTaskBoxes, type NoteFormat } from './note.ts';
+import { tidyTaskBoxes, toggleTask, type NoteFormat } from './note.ts';
 import { MapSession } from './session.ts';
 
 export const PROTOCOL_VERSION = 1;
@@ -319,6 +319,20 @@ export class Bridge {
     if (key === null || editing === this.noteEditing || (editing && !this.noteEditable(key))) return;
     this.stopEditingNote();
     this.showNote(editing);
+  }
+
+  /**
+   * Checks or unchecks the `index`-th task of the Markdown note read (taskStates), as one edit
+   * undone like the others; false when it cannot: a note only read, edited, or the task not found.
+   */
+  toggleNoteTask(index: number): boolean {
+    const key = this.noteKey;
+    if (key === null || this.noteEditing || !this.noteEditable(key)) return false;
+    const note = (this.session as MapSession).map.note(key);
+    const text = note && 'text' in note ? toggleTask(note.text, index) : null;
+    if (text === null) return false;
+    this.edit((map) => map.setNote(key, text));
+    return true;
   }
 
   /** Writes the text of the note being edited into the map, its task boxes tidied: an edit, undone like the others. */
