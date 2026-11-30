@@ -8,7 +8,7 @@
 import { fixture } from './setup.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Bridge, continueList, copySafeHtml, formatMarkdown, isSafeHtml, markdownHtml, safeNoteContent, taskStates, tidyTaskBoxes, toggleTask, MindMap, type Note, type ViewNode } from '../src/index.ts';
+import { Bridge, continueList, copySafeHtml, formatMarkdown, isSafeHtml, markdownHtml, safeNoteContent, sourceOffset, taskStates, tidyTaskBoxes, toggleTask, MindMap, type Note, type ViewNode } from '../src/index.ts';
 
 const notes = fixture('fixture10-notes.mm');
 const HTML = 'ID_174053484'; // node1: HTML, no CONTENT-TYPE
@@ -275,6 +275,16 @@ test('an HTML note shown whole is edited, then written as one edit undone on the
   const undone = (bridge.current?.map.note(HTML) as { html: Element }).html;
   assert.doesNotMatch(undone.textContent ?? '', /changed/);
   assert.ok(isSafeHtml(undone));
+});
+
+test('a point of a Markdown note read is found in its text, the Markdown around skipped', () => {
+  const source = '# Title\n\n- [x] **milk** and *bread*\n\nsee [here](https://x.org) now\n\na &amp; b then c';
+  const texts = ['Title', '\n', 'milk', ' and ', 'bread', '\n', 'see ', 'here', ' now', '\n', 'a & b then c'];
+  const at = (index: number, offset: number) => sourceOffset(source, texts, index, offset);
+  assert.equal(source.slice(at(0, 2)), source.slice(source.indexOf('tle')), 'in the heading');
+  assert.equal(source.slice(at(4, 1)).slice(0, 4), 'read', 'in italics, after the bold');
+  assert.equal(source.slice(at(8, 1)).slice(0, 3), 'now', 'after the link, not in its address');
+  assert.equal(at(10, 4), source.indexOf(' now') + 4, 'written otherwise: the end of the text found before');
 });
 
 test('the tasks of a Markdown text are those marked shows, nested and quoted too, none in code', () => {

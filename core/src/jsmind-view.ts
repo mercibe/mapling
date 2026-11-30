@@ -8,7 +8,7 @@
 
 import type { Bridge, Command, Shortcut, View } from './bridge.ts';
 import { webLink, type Direction, type MindMap, type Note, type Side, type ViewNode } from './map.ts';
-import { continueList, copySafeHtml, formatMarkdown, markdownHtml, taskStates, type NoteFormat, type TextChange } from './note.ts';
+import { continueList, copySafeHtml, formatMarkdown, markdownHtml, sourceOffset, taskStates, type NoteFormat, type TextChange } from './note.ts';
 import { DoubleTap, installTouchGestures, type TouchMap } from './touch.ts';
 
 // ---------- the parts of jsMind 0.9.1 used here (checked in its source) ----------
@@ -125,6 +125,11 @@ export class JsMindView implements View {
   private noteEditor: HTMLTextAreaElement | HTMLElement | null = null;
   /** The checkboxes of the Markdown note read, one per task of its text (taskStates); else none. */
   private noteTasks: HTMLInputElement[] = [];
+  /**
+   * Where a note read was double tapped, while it turns into its editor: the point and the
+   * panel's scroll (HTML, editHtml), the text shown there (Markdown, sourceOffset).
+   */
+  private tappedAt: { x: number; y: number; scrollTop: number; texts: string[]; index: number; offset: number } | null = null;
   private bridge: Bridge | null = null;
   private cancelled = false; // Escape: the edit ending now changes nothing
   /** Where the next editing puts the caret: set by a double tap, else the text's end. */
@@ -305,7 +310,14 @@ export class JsMindView implements View {
       this.continueListsOnEnter(editor);
       panel.append(editor);
       this.noteEditor = editor;
-      editor.focus();
+      const tapped = this.tappedAt;
+      if (tapped && tapped.index >= 0) {
+        // Double tapped: the caret goes where the note read was, the text area scrolled to it.
+        const at = sourceOffset(note.text, tapped.texts, tapped.index, tapped.offset);
+        editor.scrollTop = caretTop(editor, at) - editor.clientHeight / 3; // room left for the keyboard
+        editor.setSelectionRange(at, at);
+        editor.focus({ preventScroll: true });
+      } else editor.focus();
       return;
     }
     if ('html' in note && editing) {
@@ -348,8 +360,23 @@ export class JsMindView implements View {
     this.notePanel.append(editor);
     document.execCommand('defaultParagraphSeparator', false, 'p');
     document.execCommand('styleWithCSS', false, 'true');
-    editor.focus();
+    this.placeCaret(editor);
     return editor;
+  }
+
+  /**
+   * Focuses an HTML note's editor. Double tapped (tappedAt), it is laid out as the note read
+   * was: the panel keeps its scroll, and the caret goes where the note was tapped; else at
+   * its start, as the pencil puts it.
+   */
+  private placeCaret(editor: HTMLElement): void {
+    const tapped = this.tappedAt;
+    if (!tapped) return editor.focus();
+    this.notePanel.scrollTop = tapped.scrollTop;
+    editor.focus({ preventScroll: true });
+    const caret = caretAt(tapped.x, tapped.y);
+    if (!caret || !editor.contains(caret.node)) return;
+    getSelection()?.collapse(caret.node, caret.offset);
   }
 
   noteText(): string | null {
@@ -512,6 +539,20 @@ export class JsMindView implements View {
       const url = webLink(anchor.getAttribute('href'));
       if (url) this.bridge?.openLink(url);
     });
+    // A double tap on a note read edits it, as the pencil does (in the editor, it selects a
+    // word); not on a link, nor on a task box, which two taps check and uncheck.
+    panel.addEventListener('dblclick', (event) => {
+      const { clientX: x, clientY: y } = event;
+      if (this.noteEditor || (event.target as Element).closest('a') || this.nearestTask(x, y) >= 0) return;
+      const texts: Text[] = [];
+      const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) texts.push(walker.currentNode as Text);
+      const caret = caretAt(x, y);
+      const index = texts.indexOf(caret?.node as Text);
+      this.tappedAt = { x, y, scrollTop: panel.scrollTop, texts: texts.map((t) => t.data), index, offset: caret?.offset ?? 0 };
+      this.bridge?.toggleNoteEditing();
+      this.tappedAt = null;
+    });
     (this.jm.view.e_panel.parentElement as HTMLElement).append(panel);
     return panel;
   }
@@ -522,6 +563,13 @@ export class JsMindView implements View {
    * disabled: it is flipped here only once the map holds the change, as drawing it again would.
    */
   private tapTask(x: number, y: number): void {
+    const nearest = this.nearestTask(x, y);
+    const box = this.noteTasks[nearest];
+    if (box && this.bridge?.toggleNoteTask(nearest)) box.checked = !box.checked;
+  }
+
+  /** The index of the task box nearest to a point of the note read, within TASK_REACH_PX; -1 when none is. */
+  private nearestTask(x: number, y: number): number {
     let nearest = -1;
     let reach = TASK_REACH_PX;
     this.noteTasks.forEach((box, i) => {
@@ -529,8 +577,7 @@ export class JsMindView implements View {
       const distance = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
       if (distance <= reach) [nearest, reach] = [i, distance];
     });
-    const box = this.noteTasks[nearest];
-    if (box && this.bridge?.toggleNoteTask(nearest)) box.checked = !box.checked;
+    return nearest;
   }
 
   /**
@@ -1129,6 +1176,30 @@ function applyChange(editor: HTMLTextAreaElement, change: TextChange): void {
     editor.setRangeText(change.insert, change.from, change.to);
   }
   editor.setSelectionRange(change.start, change.end);
+}
+
+/**
+ * How far down a text area the line of `offset` ends: the height its text up to there takes,
+ * wrapped as it is. Measured on the text area just made, whose undo has nothing yet to lose.
+ */
+function caretTop(editor: HTMLTextAreaElement, offset: number): number {
+  const text = editor.value;
+  editor.value = text.slice(0, offset);
+  editor.style.height = '0';
+  const top = editor.scrollHeight;
+  editor.style.height = '';
+  editor.value = text;
+  return top;
+}
+
+/** The place in the text at a point of the page: the standard call, or Chromium's older one (before 128). */
+function caretAt(x: number, y: number): { node: Node; offset: number } | null {
+  if (document.caretPositionFromPoint) {
+    const position = document.caretPositionFromPoint(x, y);
+    return position && { node: position.offsetNode, offset: position.offset };
+  }
+  const range = document.caretRangeFromPoint?.(x, y);
+  return range ? { node: range.startContainer, offset: range.startOffset } : null;
 }
 
 const HTML_COMMANDS: Partial<Record<NoteFormat, string>> = {

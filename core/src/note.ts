@@ -270,3 +270,21 @@ export function toggleTask(text: string, index: number): string | null {
   }
   return null;
 }
+
+/**
+ * Where a point of a Markdown note read is in its text: the texts shown (its text nodes, in
+ * order) are found one after the other in `source`, the Markdown between them skipped, and the
+ * `offset`-th character of `texts[index]` is returned. A text written otherwise than shown
+ * (`&amp;`, `\*`) is not found: the end of the last text found before it is returned.
+ */
+export function sourceOffset(source: string, texts: string[], index: number, offset: number): number {
+  let cursor = 0;
+  for (let i = 0; i <= index && i < texts.length; i++) {
+    if (texts[i].trim() === '') continue;
+    const at = source.indexOf(texts[i], cursor);
+    if (at < 0) continue;
+    if (i === index) return at + offset;
+    cursor = at + texts[i].length;
+  }
+  return cursor;
+}
