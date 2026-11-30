@@ -8,6 +8,7 @@ Ce que vous pouvez faire :
 - ouvrir une carte depuis Google Drive, le stockage du téléphone ou tout autre fournisseur de documents ;
 - créer une carte simple en quelques secondes ;
 - modifier le texte d’un nœud, ajouter, supprimer et déplacer des nœuds ;
+- lire les notes des nœuds, mises en forme comme dans Freeplane, les modifier (HTML ou Markdown) et en ajouter ;
 - annuler et rétablir ;
 - zoomer à deux doigts, déplacer un nœud en le maintenant, plier et déplier les branches ;
 - rouvrir vos cartes récentes d’un geste ; Mapling rouvre la carte que vous aviez laissée ouverte.
@@ -16,9 +17,9 @@ Votre travail est protégé :
 - Mapling enregistre votre carte de lui-même quelques secondes après votre dernière modification, et quand vous quittez l’application (vous pouvez le désactiver) ;
 - les modifications non enregistrées sont gardées dans un brouillon, même si Android ferme l’application ;
 - avant d’enregistrer, Mapling vérifie que la carte n’a pas été modifiée ailleurs (sur votre ordinateur, par exemple) ; si c’est le cas, il attend votre décision, et vous pouvez enregistrer une copie pour garder les deux versions ;
-- ce que Mapling n’affiche pas (notes, icônes, attributs…) n’est jamais perdu, et vous êtes prévenu quand une carte en contient.
+- ce que Mapling n’affiche pas (icônes, attributs…) n’est jamais perdu, et vous êtes prévenu quand une carte en contient.
 
-À savoir : les cartes écrites par Freeplane 1.12 sont modifiables ; les plus anciennes (FreeMind compris) et les plus récentes s’ouvrent en lecture seule. Les textes de nœud mis en forme (texte enrichi) s’affichent, mais ne se modifient que dans Freeplane.
+À savoir : les cartes écrites par Freeplane 1.12 sont modifiables ; les plus anciennes (FreeMind compris) et les plus récentes s’ouvrent en lecture seule. Les textes de nœud mis en forme (texte enrichi) s’affichent, mais ne se modifient que dans Freeplane ; de même pour les notes contenant des images, affichées sans elles.
 
 Respect de votre vie privée : aucun compte, aucune publicité, aucun pistage, et aucun accès au réseau. Mapling ne demande aucune permission : il ne lit et n’écrit que les cartes que vous choisissez.
 

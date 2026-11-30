@@ -10,7 +10,7 @@ import { isSafeHtml, safeNoteContent, tidyTaskBoxes, toggleTask, type NoteFormat
 import { MapSession } from './session.ts';
 
 export const PROTOCOL_VERSION = 1;
-export const CORE_VERSION = '1.0.4';
+export const CORE_VERSION = '1.0.5';
 
 /**
  * A draft is sent this long after the first change not yet sent; later changes
