@@ -6,7 +6,7 @@
 
 import { MapError } from './errors.ts';
 import { linkAsTyped, MindMap, type BranchSummary, type Direction, type HiddenKind, type Note, type ViewNode } from './map.ts';
-import { tidyTaskBoxes, toggleTask, type NoteFormat } from './note.ts';
+import { isSafeHtml, safeNoteContent, tidyTaskBoxes, toggleTask, type NoteFormat } from './note.ts';
 import { MapSession } from './session.ts';
 
 export const PROTOCOL_VERSION = 1;
@@ -65,9 +65,17 @@ export interface ShownNote {
   id: string;
   /** The node's text, as displayed. */
   title: string;
-  /** Whether it can be edited now (editNote): a Markdown note, or none yet, in an editable map. */
+  /**
+   * Its format: `html` or `markdown` (also a node without a note, as a new one is written), or
+   * `text` (other plain text: LaTeX…). The shell shows the formats that apply (formatNote).
+   */
+  format: 'markdown' | 'html' | 'text';
+  /**
+   * Whether it can be edited now (editNote), in an editable map: a Markdown note, or none
+   * yet; an HTML note shown whole (isSafeHtml).
+   */
   editable: boolean;
-  /** Whether it is being edited, in a text area; else it is read. */
+  /** Whether it is being edited (Markdown in a text area, HTML in place); else it is read. */
   editing: boolean;
   /** Whether the node has a note in the map (deleteNote removes it); not while a new one is only typed. */
   hasNote: boolean;
@@ -153,13 +161,15 @@ export interface View {
   zoom(direction: 'in' | 'out'): void;
   /** Whether a text is being typed, not validated yet: the map does not hold it. */
   editing(): boolean;
-  /** Shows a note over the map, read or `editing` in a text area, or closes it (null). */
+  /** Shows a note over the map, read or `editing` (Markdown in a text area, HTML in place), or closes it (null). */
   showNote(note: Note | null, editing: boolean): void;
-  /** The text of the note being edited; null when none is. */
+  /** The text of the note being edited; null when none is, or an HTML one. */
   noteText(): string | null;
+  /** The content of the HTML note being edited, as the page holds it; null when none is. */
+  noteHtml(): Element | null;
   /** Applies a Markdown format to the selection of the note being edited. */
   formatNote(format: NoteFormat): void;
-  /** Undoes or redoes a change of the note being edited, in its text area's own history. */
+  /** Undoes or redoes a change of the note being edited, in its editor's own history. */
   undoNote(direction: 'undo' | 'redo'): void;
   /** What the note being edited can undo and redo; the view calls noteInput when this may change. */
   noteHistory(): { canUndo: boolean; canRedo: boolean };
@@ -296,9 +306,11 @@ export class Bridge {
     if (key === null || !map?.has(key)) return null;
     const keys = map.nodeKeys();
     const index = keys.indexOf(key);
+    const note = map.note(key);
     return {
       id: key,
       title: map.text(key, this.locale),
+      format: !note || ('markdown' in note && note.markdown) ? 'markdown' : 'html' in note ? 'html' : 'text',
       editable: this.noteEditable(key),
       editing: this.noteEditing,
       hasNote: map.note(key) !== null,
@@ -307,10 +319,15 @@ export class Bridge {
     };
   }
 
-  /** A Markdown note, or none yet, can be edited in an editable map; any other is only read. */
+  /**
+   * In an editable map, a Markdown note, or none yet, can be edited, and an HTML note that
+   * the page shows whole (isSafeHtml), in a `<body>` as setHtmlNote needs; any other is only read.
+   */
   private noteEditable(key: string): boolean {
     const note = (this.session as MapSession).map.note(key);
-    return !this.readOnly && (!note || ('markdown' in note && note.markdown));
+    if (this.readOnly) return false;
+    if (!note) return true;
+    return 'html' in note ? note.html.tagName.toLowerCase() === 'body' && isSafeHtml(note.html) : note.markdown;
   }
 
   /** Starts or stops editing the note shown (the shell's pencil and eye); ignored when nothing changes. */
@@ -335,12 +352,17 @@ export class Bridge {
     return true;
   }
 
-  /** Writes the text of the note being edited into the map, its task boxes tidied: an edit, undone like the others. */
+  /**
+   * Writes the note being edited into the map, as an edit undone like the others: a Markdown
+   * one with its task boxes tidied, an HTML one as safeNoteContent makes it.
+   */
   private commitNote(): void {
     const key = this.noteKey;
-    const text = this.noteEditing ? this.view.noteText() : null;
-    if (key === null || text === null || this.readOnly || !this.session?.map.has(key)) return;
-    this.edit((map) => map.setNote(key, tidyTaskBoxes(text)));
+    if (key === null || !this.noteEditing || this.readOnly || !this.session?.map.has(key)) return;
+    const text = this.view.noteText();
+    const html = this.view.noteHtml();
+    if (text !== null) this.edit((map) => map.setNote(key, tidyTaskBoxes(text)));
+    else if (html) this.edit((map) => map.setHtmlNote(key, safeNoteContent(html)));
   }
 
   /**

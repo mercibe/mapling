@@ -226,7 +226,7 @@ jmnode.mapling-with-icons { display: flex; align-items: flex-start; }
 .mapling-note a[href] { color: #154d46; }
 /* Plain text other than Markdown (LaTeX…): as written, its line breaks kept. */
 .mapling-note-text { white-space: pre-wrap; }
-/* A Markdown note being edited: a text area filling the panel, as plain as the text shown. */
+/* A note being edited: Markdown in a text area filling the panel, as plain as the text shown. */
 .mapling-note-editor {
   display: block;
   width: 100%;
@@ -243,3 +243,7 @@ jmnode.mapling-with-icons { display: flex; align-items: flex-start; }
   caret-color: #154d46;
 }
 .mapling-note-editor::selection { background: #b5d8cf; }
+/* An HTML note being edited, in place: as tall as its content, the panel's height at least
+   (a touch below the text still reaches it); the panel scrolls. */
+div.mapling-note-editor { height: auto; min-height: 100%; }
+div.mapling-note-editor ::selection { background: #b5d8cf; }

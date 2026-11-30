@@ -545,7 +545,7 @@ for (const button of document.querySelectorAll('[data-action]')) {
 // closing the drawer. Caught before jsMind's: with no map open, the keys never reach the
 // map behind the home screen.
 document.addEventListener('keydown', (event) => {
-  if (event.target.closest('input, textarea, dialog')) return; // typing a node's text, or in a dialog
+  if (event.target.closest('input, textarea, dialog, [contenteditable]')) return; // typing a node's text or a note, or in a dialog
   if (event.key === 'Escape' && app.classList.contains('drawer-open')) return closeDrawer();
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'o') {
     event.preventDefault();
@@ -609,13 +609,14 @@ function render() {
   version.hidden = !version.dataset.version;
   version.textContent = t('about.version', { version: version.dataset.version });
   // A note shown over the map: only the way back, and the node's text as the title; undo and
-  // redo only while it is edited, since they then act on its text alone.
-  for (const element of document.querySelectorAll('[data-with-map], [data-without-note], [data-with-note], [data-with-edited-note], [data-without-read-note]')) {
+  // redo only while it is edited, since they then act on its text alone; task lists in Markdown only.
+  for (const element of document.querySelectorAll('[data-with-map], [data-without-note], [data-with-note], [data-with-edited-note], [data-without-read-note], [data-markdown-only]')) {
     element.hidden = (element.hasAttribute('data-with-map') && !map)
       || (element.hasAttribute('data-without-note') && !!state.note)
       || (element.hasAttribute('data-with-note') && !state.note)
       || (element.hasAttribute('data-with-edited-note') && !state.note?.editing)
-      || (element.hasAttribute('data-without-read-note') && !!state.note && !state.note.editing);
+      || (element.hasAttribute('data-without-read-note') && !!state.note && !state.note.editing)
+      || (element.hasAttribute('data-markdown-only') && state.note?.format !== 'markdown');
   }
   // A pencil to edit the note read, an eye to read the note edited.
   document.getElementById('edit-note-icon').setAttribute('href', `icons.svg#${state.note?.editing ? 'visibility' : 'edit'}`);

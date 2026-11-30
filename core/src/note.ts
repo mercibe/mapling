@@ -36,16 +36,34 @@ const STYLE_PROPERTIES = new Set([
 // Words, numbers with units, #colors, commas: no function (url(), var()…), escape, quote or comment.
 const STYLE_VALUE = /^[\w\s#%.,-]+$/;
 
-/** The declarations of a style attribute that STYLE_PROPERTIES and STYLE_VALUE allow. */
+/**
+ * The declarations of a style attribute that STYLE_PROPERTIES and STYLE_VALUE allow, an rgb()
+ * color written #rrggbb; the attribute as it is written when all are kept unchanged, so that an
+ * HTML note edited keeps its styles.
+ */
 function safeStyle(style: string): string {
   const kept: string[] = [];
+  let changed = false;
   for (const declaration of style.split(';')) {
+    if (declaration.trim() === '') continue;
     const colon = declaration.indexOf(':');
     const property = declaration.slice(0, colon).trim().toLowerCase();
     const value = declaration.slice(colon + 1).trim();
-    if (colon > 0 && STYLE_PROPERTIES.has(property) && STYLE_VALUE.test(value)) kept.push(`${property}: ${value}`);
+    const safe = hexColor(value) ?? value;
+    const allowed = colon > 0 && STYLE_PROPERTIES.has(property) && STYLE_VALUE.test(safe);
+    if (allowed) kept.push(`${property}: ${safe}`);
+    if (!allowed || safe !== value) changed = true;
   }
-  return kept.join('; ');
+  return changed ? kept.join('; ') : style.trim();
+}
+
+// A color as Chromium writes the styles of text it moves (Enter, then Backspace): rgb(0, 0, 192).
+const RGB = /^rgb\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*\)$/i;
+
+/** An rgb() color written #rrggbb, as Freeplane writes its colors (no function passes the filter); else null. */
+function hexColor(value: string): string | null {
+  const rgb = RGB.exec(value);
+  return rgb && `#${rgb.slice(1).map((n) => Math.min(Number(n), 255).toString(16).padStart(2, '0')).join('')}`;
 }
 
 /**
@@ -94,11 +112,52 @@ export function copySafeHtml(source: Element, target: Element): void {
       if (!ATTRIBUTES.has(key)) continue;
       if (key === 'href' && (name !== 'a' || !webLink(value))) continue;
       const kept = key === 'style' ? safeStyle(value) : value;
-      if (kept) copy.setAttribute(key, kept);
+      if (kept || !value.trim()) copy.setAttribute(key, kept || value); // emptied by the filter: dropped
     }
     copySafeHtml(el, copy);
     target.appendChild(copy);
   }
+}
+
+/**
+ * Whether copySafeHtml copies this HTML whole: only text and the elements, attributes and
+ * style declarations it keeps, a link to a web address only; no comment, image or form
+ * control. Only such an HTML note is edited: what is written back loses nothing else.
+ */
+export function isSafeHtml(source: Element): boolean {
+  return Array.from(source.childNodes).every((node) => {
+    if (node.nodeType === TEXT_NODE) return true;
+    if (node.nodeType !== ELEMENT_NODE) return false;
+    const el = node as Element;
+    const name = el.tagName.toLowerCase();
+    if (!KEPT.has(name)) return false;
+    const attributesKept = Array.from(el.attributes).every(({ name: attribute, value }) => {
+      const key = attribute.toLowerCase();
+      if (key === 'href') return name === 'a' && !!webLink(value);
+      return ATTRIBUTES.has(key) && (key !== 'style' || safeStyle(value) === value.trim());
+    });
+    return attributesKept && isSafeHtml(el);
+  });
+}
+
+// Lists that Chromium's editor puts inside a paragraph (insertUnorderedList), which HTML forbids.
+const BLOCKS_IN_PARAGRAPH = new Set(['ol', 'ul']);
+
+/**
+ * What is written in the map for an HTML note edited in the page: its content as copySafeHtml
+ * copies it, into a `<body>` of an XML document; a paragraph holding a list gives its
+ * content, as the editor meant it.
+ */
+export function safeNoteContent(edited: Element): Element {
+  const body = new DOMParser().parseFromString('<body/>', 'text/xml').documentElement;
+  copySafeHtml(edited, body);
+  for (const p of Array.from(body.getElementsByTagName('p'))) {
+    const blocks = Array.from(p.childNodes).some((n) => n.nodeType === ELEMENT_NODE && BLOCKS_IN_PARAGRAPH.has((n as Element).tagName));
+    if (!blocks) continue;
+    while (p.firstChild) p.parentNode?.insertBefore(p.firstChild, p);
+    p.parentNode?.removeChild(p);
+  }
+  return body;
 }
 
 /** The formats of the Markdown bar (docs/BRIDGE.md, formatNote). */

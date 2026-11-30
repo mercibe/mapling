@@ -8,7 +8,7 @@
 import { fixture } from './setup.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Bridge, continueList, copySafeHtml, formatMarkdown, markdownHtml, taskStates, tidyTaskBoxes, toggleTask, MindMap, type Note, type ViewNode } from '../src/index.ts';
+import { Bridge, continueList, copySafeHtml, formatMarkdown, isSafeHtml, markdownHtml, safeNoteContent, taskStates, tidyTaskBoxes, toggleTask, MindMap, type Note, type ViewNode } from '../src/index.ts';
 
 const notes = fixture('fixture10-notes.mm');
 const HTML = 'ID_174053484'; // node1: HTML, no CONTENT-TYPE
@@ -17,7 +17,13 @@ const MARKDOWN = 'ID_1048198066'; // CONTENT-TYPE="plain/markdown"
 const NO_NOTE = 'ID_823833465'; // right node
 const ROOT = 'ID_452131666'; // fixture10, without a note
 const LEFT = 'ID_1768884868'; // left node, the last one: HTML note
+const html11 = fixture('fixture11-HTMLNotes.mm');
+const SIMPLE_TEXT = 'ID_823833465'; // fixture11: long paragraphs, then the note of "bold, italic, lists, link"
 const WITH_NOTE = new Set([HTML, XML_HTML, MARKDOWN, LEFT]);
+// fixture10 with an image in the HTML note of node1: not shown whole, so only read.
+// fixture10 with the HTML note of node1 written without <html> and <body>: setHtmlNote needs a body.
+const WITHOUT_BODY = notes.replace(/(ID="ID_174053484"[^>]*><richcontent TYPE="NOTE">)[\s\S]*?(<\/richcontent>)/, '$1<p>hi</p>$2');
+const WITH_IMAGE = notes.replace(/(ID="ID_174053484"[\s\S]*?<body>)/, '$1<img src="x.png"/>');
 
 function html(note: Note | null): Element {
   assert.ok(note && 'html' in note, 'an HTML note');
@@ -74,7 +80,7 @@ test('a note keeps its formatting, lists, tables and web links', () => {
   assert.equal(
     safe('<p style="text-align: center"><span style="font-weight: bold;">b</span> <a href="https://example.org">x</a></p>' +
       '<ol><li>one</li></ol><table border="0"><tr><td valign="top">c</td></tr></table>'),
-    '<div><p style="text-align: center"><span style="font-weight: bold">b</span> <a href="https://example.org">x</a></p>' +
+    '<div><p style="text-align: center"><span style="font-weight: bold;">b</span> <a href="https://example.org">x</a></p>' +
       '<ol><li>one</li></ol><table border="0"><tr><td valign="top">c</td></tr></table></div>');
 });
 
@@ -202,6 +208,75 @@ test('a task box typed loosely is written tidy when the note goes into the map',
   assert.deepEqual(bridge.current?.map.note(NO_NOTE), { text: '- [x] milk', markdown: true });
 });
 
+test('a note is shown whole when only what the filter keeps is in it, as in every note Freeplane writes', () => {
+  for (const text of [notes, html11]) {
+    const map = new MindMap(text);
+    for (const key of map.nodeKeys()) {
+      const note = map.note(key);
+      if (note && 'html' in note) assert.ok(isSafeHtml(note.html), key);
+    }
+  }
+  const whole = (body: string) => isSafeHtml(new DOMParser().parseFromString(`<body>${body}</body>`, 'text/xml').documentElement);
+  assert.ok(whole('<p style="margin-top: 1; text-align: center">a <a href="https://example.org">b</a></p>'));
+  for (const body of ['<img src="x.png"/>', '<script>x</script>', '<!-- c -->', '<p onclick="x()">a</p>',
+    '<p style="background: url(x.png)">a</p>', '<a href="javascript:x()">a</a>', '<span href="https://example.org">a</span>',
+    '<input type="checkbox"/>', '<form>a</form>']) {
+    assert.equal(whole(body), false, body);
+  }
+});
+
+test('a style is copied as written when all of it is kept; an empty attribute too', () => {
+  assert.equal(safe('<p style="margin-top: 1; TEXT-ALIGN: center;">a</p>'), '<div><p style="margin-top: 1; TEXT-ALIGN: center;">a</p></div>');
+  assert.equal(safe('<td width="" style="">a</td><p style="position: fixed">b</p>'), '<div><td width="" style="">a</td><p>b</p></div>', 'emptied by the filter: dropped');
+});
+
+test('a color Chromium writes rgb() when it moves styled text is written as Freeplane does', () => {
+  assert.equal(safe('<span style="font-size: 18pt; color: rgb(0, 0, 192); font-weight: bold;">a</span>'),
+    '<div><span style="font-size: 18pt; color: #0000c0; font-weight: bold">a</span></div>');
+  assert.equal(safe('<span style="color: rgba(0, 0, 192, 0.5)">a</span>'), '<div><span>a</span></div>', 'no other function');
+  const whole = (body: string) => isSafeHtml(new DOMParser().parseFromString(`<body>${body}</body>`, 'text/xml').documentElement);
+  assert.equal(whole('<span style="color: rgb(0, 0, 192)">a</span>'), false, 'not as written: only read');
+});
+
+test('an HTML note edited is written safe, a list out of the paragraph Chromium puts it in', () => {
+  const page = new DOMParser().parseFromString('<body><p>a</p><p style="text-align: center"><ul><li>b</li></ul></p><script>x</script></body>', 'text/html');
+  const content = safeNoteContent(page.getElementsByTagName('body')[0]);
+  assert.equal(new XMLSerializer().serializeToString(content), '<body><p>a</p><ul><li>b</li></ul></body>');
+});
+
+test('setHtmlNote changes the body of the note only; the same content changes nothing; no text removes it', () => {
+  const map = new MindMap(html11);
+  const body = (map.note(SIMPLE_TEXT) as { html: Element }).html;
+  assert.equal(map.setHtmlNote(SIMPLE_TEXT, safeNoteContent(body), 1), false, 'as it was');
+  const content = new DOMParser().parseFromString('<body><p>new</p></body>', 'text/xml').documentElement;
+  assert.equal(map.setHtmlNote(SIMPLE_TEXT, content, 1), true);
+  const start = html11.indexOf('<node TEXT="simple text"');
+  const end = html11.indexOf('<node TEXT="bold, italic, lists, link"');
+  const written = map.serialize();
+  assert.ok(written.startsWith(html11.slice(0, start)), 'before the node: unchanged');
+  assert.ok(written.endsWith(html11.slice(end)), 'after it: unchanged');
+  assert.match(written, /MODIFIED="1"><richcontent TYPE="NOTE">\n<html>\n {2}<head>\n {4}\n {2}<\/head>\n {2}<body><p>new<\/p><\/body>\n<\/html><\/richcontent>/);
+  const blank = new DOMParser().parseFromString('<body><p> </p></body>', 'text/xml').documentElement;
+  assert.equal(map.setHtmlNote(SIMPLE_TEXT, blank, 2), true);
+  assert.equal(map.note(SIMPLE_TEXT), null, 'removed, as Freeplane does');
+  assert.throws(() => new MindMap(notes).setHtmlNote(MARKDOWN, content), /Only an HTML note/);
+});
+
+test('an HTML note shown whole is edited, then written as one edit undone on the map', () => {
+  const { bridge, send, take, edit, typeHtml } = setup();
+  edit(HTML);
+  assert.equal(take().at(-1).note.editing, true, 'edited');
+  typeHtml('<p>changed <span style="font-weight: bold;">here</span></p>');
+  send({ type: 'editNote', editing: false });
+  const written = (bridge.current?.map.note(HTML) as { html: Element }).html;
+  assert.equal(new XMLSerializer().serializeToString(written), '<body><p>changed <span style="font-weight: bold;">here</span></p></body>');
+  send({ type: 'closeNote' });
+  send({ type: 'undo' });
+  const undone = (bridge.current?.map.note(HTML) as { html: Element }).html;
+  assert.doesNotMatch(undone.textContent ?? '', /changed/);
+  assert.ok(isSafeHtml(undone));
+});
+
 test('the tasks of a Markdown text are those marked shows, nested and quoted too, none in code', () => {
   const text = '- [ ] a\n  - [x] b\n\n```\n- [ ] code\n```\n\n> 1. [X] c\n\n- [y] not\n- d';
   assert.deepEqual(taskStates(text), [false, true, true]);
@@ -261,12 +336,14 @@ test('Enter in a Markdown list starts the next item; on an empty item, it ends t
   assert.equal(continueList('- milk', 2, 4), null, 'a selection');
 });
 
-function setup(readOnly = false) {
+/** A bridge on `map` (fixture10 unless said otherwise), with a view that records what it is asked. */
+function setup(readOnly = false, map = notes) {
   const sent: any[] = [];
   const shown: [Note | null, boolean][] = [];
   const formats: string[] = [];
   const revealed: string[] = [];
   let typed: string | null = null;
+  let edited: Element | null = null; // the HTML note being edited, as the page would hold it
   // The editor's history, as the text area keeps it: what undo and redo would go back to.
   const history = { undone: [] as string[], redone: [] as string[] };
   const bridge = new Bridge((json) => sent.push(JSON.parse(json)), {
@@ -275,10 +352,12 @@ function setup(readOnly = false) {
     showNote: (note, editing) => {
       shown.push([note, editing]);
       typed = note && editing && 'text' in note ? note.text : null;
+      edited = note && editing && 'html' in note ? note.html : null;
       history.undone = [];
       history.redone = [];
     },
     noteText: () => typed,
+    noteHtml: () => edited,
     formatNote: (format) => formats.push(format),
     undoNote: (direction) => {
       const [from, to] = direction === 'undo' ? [history.undone, history.redone] : [history.redone, history.undone];
@@ -291,7 +370,7 @@ function setup(readOnly = false) {
     noteHistory: () => ({ canUndo: history.undone.length > 0, canRedo: history.redone.length > 0 }),
   });
   const send = (message: object) => bridge.receive(JSON.stringify({ v: 1, ...message }));
-  const data = Buffer.from(notes, 'utf8').toString('base64');
+  const data = Buffer.from(map, 'utf8').toString('base64');
   send({ type: 'load', requestId: 'r1', name: 'notes.mm', data, readOnly });
   const take = () => sent.splice(0).filter((m) => m.type === 'noteChanged');
   take();
@@ -307,12 +386,17 @@ function setup(readOnly = false) {
     typed = text;
     bridge.noteInput();
   };
-  return { bridge, send, take, shown, formats, revealed, data, edit, type, sent };
+  /** Changes the HTML note being edited, as the page would: its new content, read as HTML. */
+  const typeHtml = (markup: string) => {
+    edited = new DOMParser().parseFromString(`<body>${markup}</body>`, 'text/html').getElementsByTagName('body')[0];
+  };
+  return { bridge, send, take, shown, formats, revealed, data, edit, type, typeHtml, sent };
 }
 
 /** What noteChanged tells of a note shown, read and editable unless said otherwise. */
 function shownNote(id: string, title: string, previous: string | null, next: string | null, more: object = {}) {
-  const note = { id, title, editable: true, editing: false, hasNote: WITH_NOTE.has(id), previous, next, ...more };
+  const format = WITH_NOTE.has(id) && id !== MARKDOWN ? 'html' : 'markdown';
+  const note = { id, title, format, editable: true, editing: false, hasNote: WITH_NOTE.has(id), previous, next, ...more };
   return { v: 1, type: 'noteChanged', note };
 }
 
@@ -344,7 +428,7 @@ test('the first and last nodes have no previous or next; stepping goes from one 
   bridge.stepNote(1);
   assert.equal(take()[0].note.id, HTML);
   send({ type: 'openNote', id: LEFT });
-  assert.deepEqual(take(), [shownNote(LEFT, 'left node', NO_NOTE, null, { editable: false })]);
+  assert.deepEqual(take(), [shownNote(LEFT, 'left node', NO_NOTE, null)]);
   bridge.stepNote(1);
   assert.deepEqual(take(), [], 'nothing after the last node');
   assert.deepEqual(revealed, [ROOT, HTML, LEFT]);
@@ -375,10 +459,11 @@ test('F2 switches a note between reading and editing, keeping what is typed; a n
   bridge.toggleNoteEditing();
   assert.deepEqual(take().at(-1), shownNote(MARKDOWN, 'Children with Markdown note', XML_HTML, NO_NOTE));
   assert.deepEqual(shown.at(-1), [{ text: 'toggled', markdown: true }, false], 'read again, as written');
-  send({ type: 'openNote', id: HTML });
-  take();
-  bridge.toggleNoteEditing();
-  assert.deepEqual(take(), [], 'an HTML note is only read');
+  const image = setup(false, WITH_IMAGE);
+  image.send({ type: 'openNote', id: HTML });
+  image.take();
+  image.bridge.toggleNoteEditing();
+  assert.deepEqual(image.take(), [], 'an HTML note with an image is only read');
 });
 
 test('Escape reads again a note edited, keeping what is typed, then closes it', () => {
@@ -439,8 +524,8 @@ test('a note being typed is in the drafts and the saves, without being closed', 
   assert.equal(bridge.current?.map.note(NO_NOTE) !== null, true);
 });
 
-test('an HTML note, or any note of a read-only map, is only read; formats reach an edited note only', () => {
-  const { send, take, formats, edit } = setup();
+test('an HTML note not shown whole, or any note of a read-only map, is only read; formats reach an edited note only', () => {
+  const { send, take, formats, edit } = setup(false, WITH_IMAGE);
   edit(HTML);
   assert.deepEqual(take().map((m) => [m.note.editable, m.note.editing]), [[false, false]], 'editNote ignored');
   send({ type: 'formatNote', format: 'bold' });
@@ -455,6 +540,12 @@ test('an HTML note, or any note of a read-only map, is only read; formats reach 
   assert.deepEqual(readOnly.take().map((m) => [m.note.editable, m.note.editing]), [[false, false]]);
   readOnly.send({ type: 'openNote', id: NO_NOTE });
   assert.deepEqual(readOnly.take(), [shownNote(NO_NOTE, 'right node', MARKDOWN, LEFT, { editable: false })], 'empty, read');
+});
+
+test('an HTML note without a body is only read', () => {
+  const { send, take } = setup(false, WITHOUT_BODY);
+  send({ type: 'openNote', id: HTML });
+  assert.equal(take().at(-1).note.editable, false);
 });
 
 test('a note closes with its map or its node; an unknown node is an outdated command', () => {

@@ -995,6 +995,9 @@ class MainActivity : AppCompatActivity() {
         nodeBar.visibility = if (open) View.VISIBLE else View.GONE
         val shown = note
         findViewById<View>(R.id.format_bar).visibility = if (shown?.optBoolean("editing") == true) View.VISIBLE else View.GONE
+        // A task list has no HTML form: offered for Markdown notes only.
+        findViewById<View>(R.id.format_task_list).visibility =
+            if (shown?.optString("format") == "markdown") View.VISIBLE else View.GONE
         renderToolbar()
         val node = selection.takeIf { !mapReadOnly }
         val root = node?.getBoolean("root") ?: true

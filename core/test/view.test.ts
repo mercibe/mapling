@@ -3,7 +3,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { edgeSibling, leftEmpty, noteFormatOf, PLACEHOLDER, scrollToShow, shortcutOf, shownText, textOffsetAt } from '../src/jsmind-view.ts';
+import { edgeSibling, leftEmpty, nextBlock, noteFormatOf, PLACEHOLDER, scrollToShow, shortcutOf, shownText, textOffsetAt } from '../src/jsmind-view.ts';
 
 const area = { left: 0, top: 100, right: 400, bottom: 500 };
 const box = (left: number, top: number, width: number, height: number) => ({ left, top, right: left + width, bottom: top + height });
@@ -180,4 +180,8 @@ test('a new node validated untouched has no text: Enter, Enter… lists points t
   assert.equal(leftEmpty(PLACEHOLDER, true), true);
   assert.equal(leftEmpty('', true), true);
   assert.equal(leftEmpty('a', true), false);
+});
+
+test('the heading button makes a paragraph a heading, then one level deeper, then a paragraph again', () => {
+  assert.deepEqual(['P', 'DIV', 'H1', 'h2', 'H5', 'H6'].map(nextBlock), ['h1', 'h1', 'h2', 'h3', 'h6', 'p']);
 });

@@ -316,6 +316,32 @@ export class MindMap {
     return true;
   }
 
+  /**
+   * Sets the content of the node's HTML note: the children of its `<body>` become copies of
+   * those of `content` (an element of any XML document, already safe: see safeNoteContent),
+   * its `<head>` and the rest kept; a content without text removes the note, as Freeplane
+   * does. MODIFIED changes. Returns false when nothing changes. Only an HTML note with a body
+   * can be set.
+   */
+  setHtmlNote(key: string, content: Element, now = Date.now()): boolean {
+    this.checkMapEditable();
+    const el = this.element(key);
+    const note = this.noteElement(el);
+    const body = note && Array.from(note.getElementsByTagName('body'))[0];
+    const current = this.note(key);
+    if (!body || !current || !('html' in current)) {
+      throw new MapError('INVALID_OPERATION', 'Only an HTML note with a body can be set');
+    }
+    const markup = (parent: Element) => Array.from(parent.childNodes, (n) => new XMLSerializer().serializeToString(n)).join('');
+    if (markup(body) === markup(content)) return false;
+    if ((content.textContent ?? '').trim() === '') return this.removeNote(key, now);
+    this.ensureId(el);
+    el.setAttribute('MODIFIED', String(now));
+    while (body.firstChild) body.removeChild(body.firstChild);
+    for (const child of Array.from(content.childNodes)) body.appendChild(this.doc.importNode(child, true));
+    return true;
+  }
+
   /** Removes the node's note, whatever its kind (HTML, Markdown…); MODIFIED changes. Returns false when it has none. */
   removeNote(key: string, now = Date.now()): boolean {
     this.checkMapEditable();

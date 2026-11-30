@@ -121,7 +121,8 @@ export class JsMindView implements View {
   private readonly jm: JsMindInstance;
   /** Where a note is shown, over the map (see createNotePanel), and its editor while one is edited. */
   private readonly notePanel: HTMLElement;
-  private noteEditor: HTMLTextAreaElement | null = null;
+  /** The note being edited: a text area for Markdown, the formatted note itself for HTML. */
+  private noteEditor: HTMLTextAreaElement | HTMLElement | null = null;
   /** The checkboxes of the Markdown note read, one per task of its text (taskStates); else none. */
   private noteTasks: HTMLInputElement[] = [];
   private bridge: Bridge | null = null;
@@ -282,8 +283,8 @@ export class JsMindView implements View {
   /**
    * Shows a note over the whole map, or closes it (null). HTML is shown as safe HTML
    * (copySafeHtml), Markdown rendered as Freeplane does (markdownHtml), then as safe HTML too,
-   * other plain text (LaTeX…) as it is written; a note being `editing` in a text
-   * area, focused so that the keyboard comes at once: the user just asked to edit it. While it
+   * other plain text (LaTeX…) as it is written; a note being `editing` in an editor (Markdown
+   * in a text area, HTML in place: editHtml), focused so that the keyboard comes at once: the user just asked to edit it. While it
    * is shown, the keys act on it, not on the map.
    */
   showNote(note: Note | null, editing: boolean): void {
@@ -307,6 +308,10 @@ export class JsMindView implements View {
       editor.focus();
       return;
     }
+    if ('html' in note && editing) {
+      this.noteEditor = this.editHtml(note.html);
+      return;
+    }
     const content = document.createElement('div');
     if ('html' in note) copySafeHtml(note.html, content);
     else if (note.markdown) {
@@ -324,17 +329,49 @@ export class JsMindView implements View {
     panel.focus({ preventScroll: true });
   }
 
+  /**
+   * An HTML note edited in place (contenteditable), as it is shown: Enter starts a paragraph,
+   * bold and italic are written as Freeplane writes them (`<span style="font-weight: bold;">`).
+   * What is pasted or dropped comes as plain text only, so that no outside HTML gets in.
+   */
+  private editHtml(html: Element): HTMLElement {
+    const editor = document.createElement('div');
+    editor.className = 'mapling-note-editor';
+    editor.contentEditable = 'true';
+    copySafeHtml(html, editor);
+    editor.addEventListener('input', () => this.bridge?.noteInput());
+    editor.addEventListener('paste', (event) => {
+      event.preventDefault();
+      document.execCommand('insertText', false, event.clipboardData?.getData('text/plain') ?? '');
+    });
+    editor.addEventListener('drop', (event) => event.preventDefault());
+    this.notePanel.append(editor);
+    document.execCommand('defaultParagraphSeparator', false, 'p');
+    document.execCommand('styleWithCSS', false, 'true');
+    editor.focus();
+    return editor;
+  }
+
   noteText(): string | null {
-    return this.noteEditor?.value ?? null;
+    const editor = this.noteEditor;
+    return editor instanceof HTMLTextAreaElement ? editor.value : null;
+  }
+
+  noteHtml(): Element | null {
+    const editor = this.noteEditor;
+    return editor instanceof HTMLTextAreaElement ? null : editor;
   }
 
   /**
-   * Applies a Markdown format to the editor's selection (formatMarkdown), through the
-   * browser's editing so that the editor's own undo takes it back.
+   * Applies a format to the selection of the note being edited, through the browser's editing
+   * so that the editor's own undo takes it back: Markdown marks (formatMarkdown) in a text
+   * area, the browser's own commands in an HTML note (formatHtml).
    */
   formatNote(format: NoteFormat): void {
     const editor = this.noteEditor;
-    if (editor) applyChange(editor, formatMarkdown(editor.value, editor.selectionStart, editor.selectionEnd, format));
+    if (editor instanceof HTMLTextAreaElement) {
+      applyChange(editor, formatMarkdown(editor.value, editor.selectionStart, editor.selectionEnd, format));
+    } else if (editor) formatHtml(editor, format);
   }
 
   /**
@@ -355,8 +392,9 @@ export class JsMindView implements View {
   }
 
   /**
-   * The editor's own history, which Chromium keeps for each text area: a run of typing is one
-   * step, a format another; a new editor starts with none (measured in Chromium 156).
+   * The editor's own history, which Chromium keeps for each editor, text area or HTML note in
+   * place: a run of typing is one step, a format another; a new editor starts with none
+   * (measured in Chromium 156 on a text area).
    */
   undoNote(direction: 'undo' | 'redo'): void {
     if (!this.noteEditor) return;
@@ -467,6 +505,7 @@ export class JsMindView implements View {
       event.preventDefault();
     });
     panel.addEventListener('click', (event) => {
+      if (this.noteEditor) return; // a link being edited is text: the caret goes there
       const anchor = (event.target as Element).closest('a');
       if (!anchor) return this.tapTask(event.clientX, event.clientY);
       event.preventDefault();
@@ -1090,6 +1129,32 @@ function applyChange(editor: HTMLTextAreaElement, change: TextChange): void {
     editor.setRangeText(change.insert, change.from, change.to);
   }
   editor.setSelectionRange(change.start, change.end);
+}
+
+const HTML_COMMANDS: Partial<Record<NoteFormat, string>> = {
+  bold: 'bold', italic: 'italic', bulletList: 'insertUnorderedList', numberedList: 'insertOrderedList',
+};
+
+/**
+ * Applies `format` to the selection of an HTML note being edited, with the browser's commands:
+ * a heading goes one level deeper (nextBlock); a task list has no HTML form, nothing happens.
+ */
+function formatHtml(editor: HTMLElement, format: NoteFormat): void {
+  editor.focus();
+  if (format === 'heading') {
+    const node = getSelection()?.anchorNode;
+    const element = node instanceof Element ? node : node?.parentElement;
+    const block = element?.closest('p, h1, h2, h3, h4, h5, h6');
+    const tag = block && editor.contains(block) ? block.tagName : 'P';
+    document.execCommand('formatBlock', false, nextBlock(tag));
+  } else if (HTML_COMMANDS[format]) document.execCommand(HTML_COMMANDS[format], false);
+}
+
+/** What the heading button makes of a block, as in Markdown: a paragraph h1, then one level deeper, h6 a paragraph again. */
+export function nextBlock(tag: string): string {
+  const level = /^h([1-6])$/i.exec(tag)?.[1];
+  if (!level) return 'h1';
+  return level === '6' ? 'p' : `h${Number(level) + 1}`;
 }
 
 /** The format of a key in a note being edited: Ctrl+B bold, Ctrl+I italic (Cmd counts as Ctrl); else null. */

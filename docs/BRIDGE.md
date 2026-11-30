@@ -148,7 +148,7 @@ Shows the note of node `id` over the map, read (see `noteChanged`), as touching 
 { "v": 1, "type": "editNote", "editing": true }
 ```
 
-Starts or stops editing the note shown (the shell's pencil and eye; the core does the same on F2, see `noteChanged`). `true` edits it as plain text, the text area focused, when it is `editable` (see `noteChanged`); ignored otherwise, or when no note is shown. `false` writes what was typed in the map, as one edit undone with `undo` (a task box typed with stray spaces at the start of a list item, `[ x]` or `[  ]`, is written `[x]` or `[ ]`, the only forms that show a checkbox), and shows the note read again: a new note is created only once something is typed, as Freeplane writes it (`CONTENT-TYPE="plain/markdown"`, its text in `<text>`, before the node's children), and a note left blank is removed, as in Freeplane; `MODIFIED` changes. What is typed is also written before a draft (`flushDraft`) or a save (`save`), without leaving the editor. Each change is told by `noteChanged`.
+Starts or stops editing the note shown (the shell's pencil and eye; the core does the same on F2, see `noteChanged`). `true` edits it when it is `editable`: a Markdown note as plain text in a text area, an HTML note in place, formatted; focused either way (see `noteChanged`); ignored otherwise, or when no note is shown. `false` writes what was typed in the map, as one edit undone with `undo` (a task box typed with stray spaces at the start of a list item, `[ x]` or `[  ]`, is written `[x]` or `[ ]`, the only forms that show a checkbox), and shows the note read again. An HTML note is written as the page holds it, through the same filter as when it is shown, in its `<body>` only (its `<head>` and the rest are kept); unchanged, it is not written. A new note is created only once something is typed, as Freeplane writes it (`CONTENT-TYPE="plain/markdown"`, its text in `<text>`, before the node's children), and a note left blank is removed, as in Freeplane; `MODIFIED` changes. What is typed is also written before a draft (`flushDraft`) or a save (`save`), without leaving the editor. Each change is told by `noteChanged`.
 
 ### `formatNote`
 
@@ -156,7 +156,7 @@ Starts or stops editing the note shown (the shell's pencil and eye; the core doe
 { "v": 1, "type": "formatNote", "format": "bold" }
 ```
 
-Applies a Markdown format to the selection of the note being edited: `bold` and `italic` surround it with `**` or `*` (an empty selection gets the caret between them); `heading`, `bulletList`, `numberedList` and `taskList` put `# `, `- `, `1. `, `2. `… or `- [ ] ` at the start of each line it touches; `heading` on a line that is already a heading makes it one level deeper (`# ` gives `## `, up to `###### `), its space kept. The editor's own undo takes it back. Ignored when no note is edited. The shell's buttons must not take the focus from the note's text, so that the keyboard stays open.
+Applies a format to the selection of the note being edited. In Markdown: `bold` and `italic` surround it with `**` or `*` (an empty selection gets the caret between them); `heading`, `bulletList`, `numberedList` and `taskList` put `# `, `- `, `1. `, `2. `… or `- [ ] ` at the start of each line it touches; `heading` on a line that is already a heading makes it one level deeper (`# ` gives `## `, up to `###### `), its space kept. In HTML, the browser's editing does it: `bold` and `italic` as Freeplane writes them (`<span style="font-weight: bold;">`), the lists as `<ul>` and `<ol>`, `heading` makes the paragraph `<h1>`, then one level deeper, and `<h6>` a paragraph again; `taskList` does nothing (offer it only for `format: "markdown"`, see `noteChanged`). The editor's own undo takes it back. Ignored when no note is edited. The shell's buttons must not take the focus from the note's text, so that the keyboard stays open.
 
 ### `closeNote`
 
@@ -333,7 +333,7 @@ The user touched the icon of a node's web link. The shell opens the address apar
 
 ```json
 { "v": 1, "type": "noteChanged", "note": {
-    "id": "ID_1964929139", "title": "Budget", "editable": true, "editing": false,
+    "id": "ID_1964929139", "title": "Budget", "format": "markdown", "editable": true, "editing": false,
     "hasNote": true, "previous": "ID_452131666", "next": "ID_173224275" } }
 { "v": 1, "type": "noteChanged", "note": null }
 ```
@@ -343,8 +343,9 @@ A note is now shown over the whole map, or closed (`null`). The user touched the
 | Field | Meaning |
 |---|---|
 | `title` | The node's text as displayed (plain text, possibly on several lines, possibly empty) |
-| `editable` | Whether it can be edited (`editNote`): a Markdown note, or none yet, in an editable map. Any other note (HTML, LaTeX…), or any note of a read-only map, is only read |
-| `editing` | Whether it is being edited, as plain text; else it is read |
+| `format` | `markdown`, `html` or `text` (other plain text: LaTeX…). A node without a note says `markdown`: a new note is written in Markdown. The shell offers the formats that apply (`formatNote`: no task list in HTML) |
+| `editable` | Whether it can be edited (`editNote`), in an editable map: a Markdown note, or none yet; an HTML note that the core shows whole, nothing of it left out (no image, form control, comment, script, link other than a web one, or style other than those shown, see above). Any other note (an HTML one not shown whole, LaTeX…), or any note of a read-only map, is only read |
+| `editing` | Whether it is being edited: a Markdown note as plain text, an HTML note in place, formatted; else it is read |
 | `hasNote` | Whether the node has a note in the map (false on a node without one, even while a new note is being typed): offer to delete it (`deleteNote`) when the map is editable |
 | `previous`, `next` | The nodes before and after it, every node of the map in pre-order (the root, then each child's branch in document order); `null` on the root and on the last node |
 
