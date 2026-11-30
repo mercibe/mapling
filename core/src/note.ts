@@ -173,26 +173,57 @@ export interface TextChange {
 }
 
 /**
- * Markdown for `format` on the selection [start, end) of `text`: bold and italic surround it
- * (an empty selection gets the caret between the marks); a heading or a list mark goes at the
- * start of each line it touches, lists numbered from 1, tasks unchecked; a heading again goes
- * one level deeper (headingMark).
+ * Markdown for `format` on the selection [start, end) of `text`, each button a toggle as on
+ * GitHub: bold and italic around the selection (toggleEmphasis); a heading at the start of each
+ * line it touches, one level deeper each time (headingMark); a list mark too (toggleList).
  */
 export function formatMarkdown(text: string, start: number, end: number, format: NoteFormat): TextChange {
-  if (format === 'bold' || format === 'italic') {
-    const mark = format === 'bold' ? '**' : '*';
-    const insert = mark + text.slice(start, end) + mark;
-    return { from: start, to: end, insert, start: start + mark.length, end: end + mark.length };
-  }
+  if (format === 'bold' || format === 'italic') return toggleEmphasis(text, start, end, format === 'bold' ? 2 : 1);
   const from = start === 0 ? 0 : text.lastIndexOf('\n', start - 1) + 1;
   // `end` is excluded: a selection ending with a line break does not touch the next line.
   const lineEnd = text.indexOf('\n', end > start ? end - 1 : end);
   const to = lineEnd === -1 ? text.length : lineEnd;
   const lines = text.slice(from, to).split('\n');
-  const marks = { bulletList: '- ', taskList: '- [ ] ' } as Record<string, string>;
-  const mark = (line: string, i: number) => (format === 'heading' ? headingMark(line) : marks[format] ?? `${i + 1}. `);
-  const insert = lines.map((line, i) => mark(line, i) + line).join('\n');
-  return { from, to, insert, start: start + mark(lines[0], 0).length, end: end + insert.length - (to - from) };
+  const changed = format === 'heading' ? lines.map((line) => headingMark(line) + line) : toggleList(lines, format);
+  const insert = changed.join('\n');
+  const selected = Math.max(from, start + changed[0].length - lines[0].length);
+  return { from, to, insert, start: selected, end: Math.max(selected, end + insert.length - (to - from)) };
+}
+
+/** How many `*` (3 at most) are next to `at`, going backward (-1) or forward (+1), not past `limit`. */
+function stars(text: string, at: number, step: -1 | 1, limit: number): number {
+  let count = 0;
+  while (count < 3 && at + step * count !== limit && text[step < 0 ? at - count - 1 : at + count] === '*') count++;
+  return count;
+}
+
+/**
+ * Bold (`size` 2) or italic (1) on or off the selection. The stars right around it tell what it
+ * has, stars selected with the text counting too: 2 or 3 bold, 1 or 3 italic (`***` both).
+ * Removed, the innermost go; added, they surround the selection (an empty one gets the caret
+ * between them, and a second press takes them away).
+ */
+function toggleEmphasis(text: string, start: number, end: number, size: 1 | 2): TextChange {
+  const edge = start < end ? Math.min(stars(text, start, 1, end), stars(text, end, -1, start), Math.floor((end - start) / 2)) : 0;
+  const [s, e] = [start + edge, end - edge];
+  const around = Math.min(stars(text, s, -1, 0), stars(text, e, 1, text.length));
+  if (size === 2 ? around >= 2 : around % 2 === 1) {
+    return { from: s - size, to: e + size, insert: text.slice(s, e), start: s - size, end: e - size };
+  }
+  const mark = '*'.repeat(size);
+  return { from: s, to: e, insert: mark + text.slice(s, e) + mark, start: s + size, end: e + size };
+}
+
+/**
+ * The lines with the list mark of `format` (`- `, `1. `…, `- [ ] `) in place of any they had,
+ * their indent kept; without one when they all had it already, a task checked or not.
+ */
+function toggleList(lines: string[], format: NoteFormat): string[] {
+  const items = lines.map((line) => LIST_ITEM.exec(line));
+  const kind = (item: RegExpExecArray | null) => (!item ? null : item[6] ? 'taskList' : item[3] ? 'numberedList' : 'bulletList');
+  const off = items.every((item) => kind(item) === format);
+  const mark = (i: number) => (off ? '' : format === 'taskList' ? '- [ ] ' : format === 'numberedList' ? `${i + 1}. ` : '- ');
+  return lines.map((line, i) => (items[i]?.[1] ?? '') + mark(i) + line.slice(items[i]?.[0].length ?? 0));
 }
 
 /**

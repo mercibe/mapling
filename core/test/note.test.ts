@@ -180,6 +180,43 @@ test('the Markdown bar surrounds the selection, or marks the lines it touches', 
   assert.deepEqual(apply('buy\nmilk', 0, 5, 'taskList'), ['- [ ] buy\n- [ ] milk', 'buy\n- [ ] m']);
 });
 
+test('bold and italic are toggles: the stars around the selection, or selected with it, are taken away', () => {
+  const press = (text: string, start: number, end: number, ...formats: ('bold' | 'italic')[]) => {
+    for (const format of formats) {
+      const c = formatMarkdown(text, start, end, format);
+      text = text.slice(0, c.from) + c.insert + text.slice(c.to);
+      [start, end] = [c.start, c.end];
+    }
+    return [text, text.slice(start, end)];
+  };
+  assert.deepEqual(press('a word here', 2, 6, 'bold', 'bold'), ['a word here', 'word'], 'on, then off');
+  assert.deepEqual(press('a word here', 2, 6, 'italic', 'italic'), ['a word here', 'word']);
+  assert.deepEqual(press('a **word** here', 2, 10, 'bold'), ['a word here', 'word'], 'the stars selected too');
+  assert.deepEqual(press('a word here', 2, 6, 'bold', 'italic'), ['a ***word*** here', 'word'], 'both');
+  assert.deepEqual(press('a ***word*** here', 5, 9, 'bold'), ['a *word* here', 'word'], 'bold off, italic kept');
+  assert.deepEqual(press('a ***word*** here', 5, 9, 'italic'), ['a **word** here', 'word'], 'italic off, bold kept');
+  assert.deepEqual(press('a **word** here', 4, 8, 'italic'), ['a ***word*** here', 'word'], 'italic added to bold');
+  assert.deepEqual(press('ab', 1, 1, 'bold', 'bold'), ['ab', ''], 'a caret: the stars it got, taken away');
+  assert.deepEqual(press('* item', 2, 6, 'bold'), ['* **item**', 'item'], 'a bullet is not an emphasis');
+});
+
+test('list buttons are toggles: a line gets the mark of the button in place of its own, or none if it had it', () => {
+  const press = (text: string, format: 'bulletList' | 'numberedList' | 'taskList', start = 0, end = text.length) => {
+    const c = formatMarkdown(text, start, end, format);
+    return text.slice(0, c.from) + c.insert + text.slice(c.to);
+  };
+  assert.equal(press('- a\n- b', 'bulletList'), 'a\nb', 'off');
+  assert.equal(press('- a\nb', 'bulletList'), '- a\n- b', 'not all of them: on');
+  assert.equal(press('- a\n* b', 'taskList'), '- [ ] a\n- [ ] b', 'a bullet becomes a task');
+  assert.equal(press('- [ ] a\n- [x] b', 'taskList'), 'a\nb', 'tasks off, checked or not');
+  assert.equal(press('- [x] a', 'bulletList'), '- a', 'a task becomes a bullet');
+  assert.equal(press('1. a\n2) b', 'numberedList'), 'a\nb');
+  assert.equal(press('- a\n- b', 'numberedList'), '1. a\n2. b');
+  assert.equal(press('  - nested', 'taskList'), '  - [ ] nested', 'its indent kept');
+  const c = formatMarkdown('- [ ] milk', 0, 0, 'taskList');
+  assert.deepEqual([c.insert, c.start], ['milk', 0], 'the caret stays at the line start');
+});
+
 test('the heading button again makes a heading one level deeper, down to level 6', () => {
   const heading = (text: string, start = text.length, end = start) => {
     const c = formatMarkdown(text, start, end, 'heading');
